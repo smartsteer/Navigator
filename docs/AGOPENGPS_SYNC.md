@@ -5,7 +5,7 @@ github.com/AgOpenGPS-Official/AgOpenGPS w plikach, z których przenosiliśmy kod
 - bezpieczne poprawki (obliczenia, NMEA, protokół płytek, NTRIP, import pól) przenosi samo, z testem;
 - zmiany w sterowaniu, sekcjach, zawrotach i nadzorze tylko opisuje niżej — wchodzą po zgodzie właściciela.
 
-**Ostatnie sprawdzenie: 2026-11-23**
+**Ostatnie sprawdzenie: 2026-11-30**
 
 ## Czeka na decyzję
 
@@ -23,3 +23,4 @@ github.com/AgOpenGPS-Official/AgOpenGPS w plikach, z których przenosiliśmy kod
   - Uwaga: w tym przebiegu nie dało się otworzyć stron commitów (WebFetch odmówił); ocena na podstawie opisów commitów i ścieżek zmienionych plików (wyszukiwarka kodu GitHub).
 - 2026-11-23 — brak nowych zmian w AgOpenGPS od 16.11 (wyszukiwarka commitów GitHub). Przeniesiono: nic. Czeka: nic. Pominięto: nic.
   - Uwaga: strony commitów i wydań znów nie dały się otworzyć (WebFetch bez zgody); wynik tylko z wyszukiwarki.
+- 2026-11-30 — brak nowych zmian w AgOpenGPS od 23.11 (wyszukiwarka commitów GitHub). Przeniesiono: nic. Czeka: nic. Pominięto: nic.
