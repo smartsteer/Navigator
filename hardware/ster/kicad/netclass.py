@@ -1,6 +1,6 @@
 """Klasy połączeń płytki Ster (ster.kicad_pro) pod JLCPCB 4 warstwy (JLC04161H-7628, 1 oz). GPLv3.
-Default 0,15 mm / odstęp 0,127 / przelotka 0,45/0,2 — mieści się między kulkami BGA 0,8 mm (przelotka w środku
-między 4 polami: odstęp ≈ 0,14 mm). Moc 1,2 mm (silnik i 12 V; prąd ciągły dodatkowo wylewkami po routingu),
+Default 0,127 mm / odstęp 0,127 / przelotka 0,4/0,2 (15c2) — ścieżka mieści się między przelotkami wyprowadzenia BGA
+0,8 mm (przerwa 0,4 mm) i między polami kulek; zasilania rdzenia przy BGA (ZasilanieBGA) 0,25 mm. Moc 1,2 mm (silnik i 12 V; prąd ciągły dodatkowo wylewkami po routingu),
 Zasilanie 0,4 mm, RF 0,35 mm (≈ 50 Ω mikropasek nad masą In1, prepreg 0,21 mm), USB pary 0,2/0,15 (≈ 90 Ω)."""
 import json
 
@@ -18,11 +18,12 @@ def cls(name, track, clear, via, drill):
 
 
 ns = pro.setdefault("net_settings", {})
-ns["classes"] = [cls("Default", 0.15, 0.127, 0.45, 0.2), cls("Moc", 1.2, 0.2, 0.8, 0.4),
+ns["classes"] = [cls("Default", 0.127, 0.127, 0.4, 0.2), cls("ZasilanieBGA", 0.25, 0.127, 0.45, 0.2), cls("Moc", 1.2, 0.2, 0.8, 0.4),
                  cls("Zasilanie", 0.4, 0.15, 0.6, 0.3), cls("RF", 0.35, 0.3, 0.45, 0.2), cls("USB", 0.2, 0.15, 0.45, 0.2)]
 ns["meta"] = {"version": 3}
 pats = [("Moc", n) for n in ("VIN_12V", "V12", "V12_FILTR", "V12_SILNIK", "SILNIK_LEFT", "SILNIK_RIGHT", "MOT_BOCZNIK",
                              "LOCK", "BUCK_SW")]
+pats += [("ZasilanieBGA", n) for n in ("VDD_SOC_IN", "DCDC_IN", "DCDC_LP", "USB_VBUS_MCU")]
 pats += [("Zasilanie", n) for n in ("V5", "V5_*", "V3V3*", "VDD_SOC_IN", "DCDC_*", "USB_VBUS*", "GPS_VBUS", "GND")]
 pats += [("RF", "GNSS_RF")] + [("USB", n) for n in ("USB1_D*", "GPS_USB_D*")]
 ns["netclass_patterns"] = [{"netclass": c, "pattern": n} for c, n in pats]

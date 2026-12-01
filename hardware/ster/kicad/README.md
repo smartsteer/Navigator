@@ -12,7 +12,9 @@ Na podstawie AgOpenGPS (© Brian Tischler i współtwórcy, GPLv3), pliki `Teens
 | `bga196.py` → `smartsteer_ster.pretty` | obudowa MAPBGA‑196 12 × 12 mm / 0,8 mm (pola NSMD 0,40 mm); reszta obudów z bibliotek KiCad 7 |
 | `place.py` | obrys 110 × 80 mm, 4 warstwy, rozmieszczenie (etap 15c1) |
 | `netclass.py` | klasy połączeń: Default 0,15/0,127 mm (przelotka 0,45/0,2), Moc 1,2 mm, Zasilanie 0,4 mm, RF 0,35 mm, USB 0,2 mm |
-| `ster.kicad_pcb`, `ster.kicad_pro` | płytka: części rozmieszczone, płaszczyzny In1 = GND, In2 = V3V3_STER; **bez ścieżek** (15c2) |
+| `bga_fanout.py` | wyprowadzenie BGA (15c2): przelotki 0,4/0,2 między kulkami, zablokowane |
+| `mpn.csv` | wartość → MPN (+ LCSC) do BOM JLCPCB (`fab_jlcpcb.py`) — LCSC uzupełnić dla układów bez numeru |
+| `ster.kicad_pcb`, `ster.kicad_pro` | płytka: rozmieszczenie, płaszczyzny In1 = GND, In2 = V3V3_STER, ścieżki ok. 80 % (15c2a); podgląd `../plytka_sciezki.png` |
 
 Kolejność (narzędzia: `../../narzedzia/README.md`): `ster.py` → `kinet2pcb -i ster.net -w -l .` → `netclass.py` → `place.py`
 → `plaszczyzny.py ster.kicad_pcb In1.Cu:GND In2.Cu:V3V3_STER` → (15c2) wyprowadzenie BGA, Freerouting, `dotrasuj.py`, wylewki mocy,
@@ -125,3 +127,21 @@ XO (12) i pin 2 wolne; biblioteki NativeEthernet/QNEthernet same ustawiają reje
 3. Styk AMPSEAL dla silnika (5, 6, 18): prąd ciągły silnika na kierownicy u właściciela; w razie potrzeby grubszy przewód.
 4. LMR33620 do 36 V za SMCJ24A (napięcie zacisku ok. 39 V przy pełnym udarze) — jak na płytkach Maszyna; ewentualnie TVS 22 V.
 5. Lista z [`../README.md`](../README.md) (bootloader PJRC, zasilanie anteny, RF 50 Ω, TM171).
+
+## Ścieżki (15c2a, 2026-12-01)
+
+Kolejność: `netclass.py` (Default 0,127/0,127, przelotka 0,4/0,2; ZasilanieBGA 0,25 mm) → `bga_fanout.py` (89 przelotek:
+kulki od 3. pierścienia w głąb oraz wszystkie GND / V3V3_STER; dwa zewnętrzne pierścienie wychodzą po F.Cu) → eksport DSN →
+`dsn_bez_plaszczyzn.py` → `dsn_bez_sieci.py … GND V3V3_STER` + usunięcie `(net GND)` / `(net V3V3_STER)` z zablokowanych
+elementów (inaczej Freerouting 1.9 staje na oknie z ostrzeżeniem) + sygnały tylko F/B → Freerouting 1.9 (`-mp 20 -mt 0`,
+ok. 50 min na 2 rdzeniach) → `../../maszyna/kicad/ses2pcb.py` → `dotrasuj.py --napraw --plaszczyzny In1.Cu,In2.Cu
+--mala-przelotka 0.4/0.2 --min-szer 0.127` (pady masy i 3,3 V przelotką do płaszczyzn) → `sprzatnij.py`.
+
+Stan: **0 naruszeń odstępów**, 109 padów niepołączonych (z ok. 500 na starcie; 16 to GND / 3,3 V, reszta głównie sygnały
+BGA: Ethernet RMII, JTAG/SWD, LED‑y, QSPI 07/08, kwarce, zasilania rdzenia VDD_SNVS / NVCC_PLL / VDD_USB_CAP) oraz silnik
+(SILNIK_LEFT/RIGHT, MOT_BOCZNIK — i tak do zrobienia wylewkami). Druga runda Freeroutingu na samych brakach (istniejące
+ścieżki jako „fix”) nie skończyła w 70 min — przerwana.
+
+Do zrobienia (15c2b): poprawić wyprowadzenie (część kulek 2. pierścienia też przelotką; kwarce i kondensatory rdzenia bliżej
+kulek), wylewki silnika i 12 V (`strefy_mocy.py`), dokończyć połączenia (Freerouting na brakach albo ręcznie w KiCad),
+DRC, `fab_jlcpcb.py ster.kicad_pcb ../produkcja ster mpn.csv`. **Nie zamawiać przed DRC bez niepołączonych.**

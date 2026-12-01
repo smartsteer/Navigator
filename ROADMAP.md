@@ -59,6 +59,8 @@ Kolejność (jeden etap na przebieg). Terminal w Navigatorze najpierw działa z 
   - [ ] 15c. PCB 4‑warstwowe + pliki JLCPCB (podzielone na 2 przebiegi):
     - [x] 15c1. Obudowy (BGA‑196 0,8 mm generatorem, reszta z bibliotek KiCad), numery pinów DP83825I z karty TI, RJ45 HR911105A; płytka 110 × 80 mm, 4 warstwy, rozmieszczenie, klasy połączeń, płaszczyzny In1 GND / In2 3,3 V.
     - [ ] 15c2. Wyprowadzenie BGA (przelotki między kulkami), Freerouting + `dotrasuj.py`, wylewki mocy silnika i 12 V, DRC, Gerber + BOM/CPL JLCPCB.
+      - [x] 15c2a. Wyprowadzenie BGA (`bga_fanout.py`), klasy pod BGA, Freerouting + `dotrasuj.py` — ok. 80 % połączeń, 0 naruszeń odstępów (2026-12-01).
+      - [ ] 15c2b. Reszta połączeń (109 padów, głównie BGA), wylewki silnika i 12 V, DRC, Gerber + BOM/CPL JLCPCB (`mpn.csv` gotowy).
 - [ ] 17. Firmware Ster (na bazie firmware AIO z AgOpenGPS): TM171 → przechył/kurs jak dotąd do Navigatora, mostek UDP ↔ CAN.
 - [ ] 18. Firmware Maszyna: wyjścia 2/3‑pin, PID zaworu, odczyty, oświetlenie, zabezpieczenie przy utracie CAN. **Dodatkowo: tryb zgodny z AgOpenGPS — sekcje (PGN 239) z AgIO przez Wi‑Fi ESP32 (decyzja właściciela 2026-11-12).**
   - [x] 18a. firmware/maszyna (PlatformIO, ESP32): PGN 160/161 przez USB, Bluetooth SPP i CAN, zabezpieczenie 0,5 s, zawory 2/3‑pin kolejno co 50 ms, impulsy zaworu regulacyjnego, przepływomierz, ciśnienie, napięcie, GPS płytki, błędy DRV8962, watchdog; testy logiki g++ w budowie, firmware.bin w Artifacts.
@@ -209,3 +211,5 @@ Do dostarczenia przez właściciela (przed etapem 15/17): dokumentacja TM171 (st
   Do sprawdzenia: piny DP83825I i RJ45 (wpisane nazwami — numery z karty w 15c); jaki prąd ciągnie silnik na Twojej kierownicy (jeden styk AMPSEAL na fazę, jak w AIO); czy u Ciebie AMPSEAL 13 (A14) jest wolny — tam idzie CAN do płytki Maszyna.
 - 2026-11-28 — etap 15c1: płytka Ster rozmieszczona (hardware/ster/kicad: place.py, netclass.py, bga196.py, ster.kicad_pcb) — 110 × 80 mm zamiast 100 × 75 (AMPSEAL 61 mm + 2 × 1000 µF), DRC bez kolizji części; ścieżki w 15c2. DP83825I ma już numery pinów z karty TI, RJ45 zmienione na HR911105A (jest w KiCad).
   Do sprawdzenia: czy 110 × 80 mm pasuje do Twojej obudowy (Hammond 1455 / własny druk), i jak przy 15b — prąd silnika na kierownicy.
+- 2026-12-01 — etap 15c2a: płytka Ster — wyprowadzenie BGA (89 przelotek 0,4/0,2 między kulkami), Freerouting + dotrasuj: ok. 80 % połączeń, 0 naruszeń odstępów, 109 padów zostało (głównie sygnały BGA i silnik); podgląd hardware/ster/plytka_sciezki.png, mpn.csv do BOM. Nie zamawiać — 15c2b dokończy połączenia, wylewki, DRC i Gerber.
+  Bez testu w polu (tylko pliki płytki); przy okazji elektronik może rzucić okiem na wyprowadzenie BGA w KiCad.
