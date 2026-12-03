@@ -163,3 +163,20 @@ Wniosek: na 4 warstwach BGA 0,8 mm z 196 kulkami nie domyka się automatem. Sygn
 płaszczyznę 3,3 V. Do decyzji: (a) **6 warstw** (GND / sygnał / 3,3 V / sygnał), (b) In2 jako warstwa sygnałowa, a 3,3 V
 do kulek ścieżkami 0,25–0,3 mm z wysp połączonych przelotkami, (c) dokończenie ręcznie w KiCad (ok. 30 sieci). Płytka
 w repozytorium zostaje w stanie 15c2a.
+
+## 15c2b wariant 4 warstwy (decyzja 2026-12-03) — stan w `ster.kicad_pcb`
+
+In1 = masa (płaszczyzna, bez sygnałów), **In2 = warstwa sygnałowa**, 3,3 V (V3V3_STER) prowadzona ścieżkami przez
+Freerouting; strefa 3,3 V na In2 zostaje jako wypełnienie wolnych miejsc. Klasa Zasilanie: odstęp 0,127 mm (było 0,15 —
+Freerouting widział masę „bez sieci” z odstępem 0,127 i robił 78 kolizji).
+
+Kolejność: `dsn_ster.py ster.kicad_pcb ster.dsn` (domyślnie usuwa tylko GND) → Freerouting `-mp 8 -mt 0` (ok. 80 min;
+przy `-mp 30` nie skończył w 3 h, a 1.9 nic nie zapisuje w trakcie) → zablokować ścieżki GND → `ses2pcb.py proba_in2.ses`
+→ odblokować → `dotrasuj.py --bez-plaszczyzny V3V3_STER --wewn In2.Cu --plaszczyzny In1.Cu --siatka 0.025
+--mala-przelotka 0.4/0.2 --min-szer 0.127` → `dotrasuj.py --napraw --chron GND,V3V3_STER … --max 0` → `sprzatnij.py` ×3.
+Nowe opcje `dotrasuj.py`: `--chron` (napraw nie usuwa tych sieci), `--bez-plaszczyzny` (kawałki sieci łączone ścieżką).
+
+Stan: **0 naruszeń odstępów, 63 niepołączone** (było 109): 3,3 V ×8, GND ×6 (przelotki do In1), Ethernet RMII przy
+DP83825I ×10, JTAG/SWD/DEBUG ×7, diody LED ×5, kwarce, VDD_SNVS, silnik (MOT_*, LOCK, SILNIK_RIGHT — wylewkami).
+Automaty się nasyciły (dotrasuj: 67 → 60). Dalej: przysunąć DP83825I i kwarce do BGA albo poluzować okolice
+(`dotrasuj.py --zwolnij U?`), wylewki silnika `strefy_mocy.py`, resztę ręcznie w KiCad.

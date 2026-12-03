@@ -19,7 +19,7 @@ def cls(name, track, clear, via, drill):
 
 ns = pro.setdefault("net_settings", {})
 ns["classes"] = [cls("Default", 0.127, 0.127, 0.4, 0.2), cls("ZasilanieBGA", 0.25, 0.127, 0.45, 0.2), cls("Moc", 1.2, 0.2, 0.8, 0.4),
-                 cls("Zasilanie", 0.4, 0.15, 0.6, 0.3), cls("RF", 0.35, 0.3, 0.45, 0.2), cls("USB", 0.2, 0.15, 0.45, 0.2)]
+                 cls("Zasilanie", 0.4, 0.127, 0.6, 0.3), cls("RF", 0.35, 0.3, 0.45, 0.2), cls("USB", 0.2, 0.15, 0.45, 0.2)]
 ns["meta"] = {"version": 3}
 pats = [("Moc", n) for n in ("VIN_12V", "V12", "V12_FILTR", "V12_SILNIK", "SILNIK_LEFT", "SILNIK_RIGHT", "MOT_BOCZNIK",
                              "LOCK", "BUCK_SW")]

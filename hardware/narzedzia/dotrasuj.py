@@ -34,6 +34,8 @@ ap.add_argument("--plaszczyzny", default="", help="warstwy wewnętrzne z płaszc
 ap.add_argument("--pomin", default="", help="SIEĆ[,SIEĆ…]: tych sieci nie prowadzić (np. GND — robią ją wylewki i wyspy.py)")
 ap.add_argument("--wokol", default="", help="x,y[;x,y…] (mm): usuń ścieżki/przelotki innych sieci bliżej niż 1,2 mm od tych punktów (miejsce dla zablokowanego padu)")
 ap.add_argument("--najpierw", default="", help="SIEĆ[,SIEĆ…]: te sieci prowadzić najpierw")
+ap.add_argument("--chron", default="", help="SIEĆ[,SIEĆ…]: --napraw nie usuwa elementów tych sieci (np. GND,V3V3 przy wyprowadzeniu BGA)")
+ap.add_argument("--bez-plaszczyzny", default="", help="SIEĆ[,SIEĆ…]: łączyć kawałki tej sieci bezpośrednio ścieżką, nie przelotką do jej płaszczyzny (płaszczyzna pocięta na wyspy)")
 ap.add_argument("--napraw", action="store_true", help="najpierw usuń ścieżki/przelotki z naruszeniami odstępów i krawędzi (DRC)")
 a = ap.parse_args()
 DEBUG = a.debug
@@ -186,7 +188,7 @@ def route1(pair, m, grid):
     A, B = find_item(xa, ya, ka, net), find_item(xb, yb, kb, net2)
     if A is None or B is None:
         return "brak elementu"
-    plane = [z for z in b.Zones() if z.GetZoneName() == f"PL_{net}"]
+    plane = [z for z in b.Zones() if z.GetZoneName() == f"PL_{net}"] if net not in a.bez_plaszczyzny.split(",") else []
     if plane:   # sieć z płaszczyzną: każdy kawałek łączymy przelotką z płaszczyzną
         if isinstance(A, pcbnew.ZONE) or (not isinstance(A, pcbnew.PAD) and isinstance(B, pcbnew.PAD)):
             A, ka, xa, ya = B, kb, xb, yb   # start zawsze od padu (przelotka/ścieżka zwykle już jest w płaszczyźnie)
@@ -439,7 +441,7 @@ def napraw():
                     c_ = [t for t in b.GetTracks() if t.GetNetname() == net and t.GetClass() == "PCB_TRACK" and abs(TM(t.GetLength()) - float(ln)) < 0.002]
                     if c_:
                         it = min(c_, key=lambda t: min((t.GetStart() - p_).EuclideanNorm(), (t.GetEnd() - p_).EuclideanNorm()))
-                if it is not None and not it.IsLocked() and it not in bad:
+                if it is not None and not it.IsLocked() and it not in bad and it.GetNetname() not in a.chron.split(","):
                     bad.append(it)
     if a.zwolnij:
         fps = {f.GetReference(): f for f in b.GetFootprints()}
