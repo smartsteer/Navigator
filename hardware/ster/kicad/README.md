@@ -145,3 +145,21 @@ BGA: Ethernet RMII, JTAG/SWD, LED‑y, QSPI 07/08, kwarce, zasilania rdzenia VDD
 Do zrobienia (15c2b): poprawić wyprowadzenie (część kulek 2. pierścienia też przelotką; kwarce i kondensatory rdzenia bliżej
 kulek), wylewki silnika i 12 V (`strefy_mocy.py`), dokończyć połączenia (Freerouting na brakach albo ręcznie w KiCad),
 DRC, `fab_jlcpcb.py ster.kicad_pcb ../produkcja ster mpn.csv`. **Nie zamawiać przed DRC bez niepołączonych.**
+
+## Próba 15c2b (2026-12-03) — sygnały także na In2
+
+`dsn_ster.py` → Freerouting 1.9 (`-mp 30 -mt 0`, 62 min) z **In2.Cu jako warstwą sygnałową** (In1 = masa bez sygnałów),
+wynik zapisany w `proba_in2.ses`. Import: przed `ses2pcb.py` zablokować ścieżki/przelotki GND i V3V3_STER (SES ich nie
+zawiera — inaczej `ses2pcb.py` je usunie), po imporcie odblokować.
+
+| Wariant | Niepołączone pady | Naruszenia odstępów | Uwagi |
+|---|---|---|---|
+| stan 15c2a (w `ster.kicad_pcb`, bez zmian) | 109 | 0 | sygnały tylko F/B |
+| Freerouting z In2 (`proba_in2.ses`) | 63 | 78 | sygnały prawie wszystkie; błędy odstępów = ścieżki przy GND/3,3 V „bez sieci” w DSN |
+| + `dotrasuj.py --napraw --wewn In2.Cu` | 81 | 6 | płaszczyzna 3,3 V na In2 pocięta na 19 wysp → 24 braki V3V3_STER |
+| + `dotrasuj.py --napraw` (bez In2) | 97 | — | `--napraw` usuwa 129 elementów |
+
+Wniosek: na 4 warstwach BGA 0,8 mm z 196 kulkami nie domyka się automatem. Sygnały na In2 prawie wystarczają, ale tną
+płaszczyznę 3,3 V. Do decyzji: (a) **6 warstw** (GND / sygnał / 3,3 V / sygnał), (b) In2 jako warstwa sygnałowa, a 3,3 V
+do kulek ścieżkami 0,25–0,3 mm z wysp połączonych przelotkami, (c) dokończenie ręcznie w KiCad (ok. 30 sieci). Płytka
+w repozytorium zostaje w stanie 15c2a.
