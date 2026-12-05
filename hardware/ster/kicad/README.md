@@ -180,3 +180,16 @@ Stan: **0 naruszeń odstępów, 63 niepołączone** (było 109): 3,3 V ×8, GND 
 DP83825I ×10, JTAG/SWD/DEBUG ×7, diody LED ×5, kwarce, VDD_SNVS, silnik (MOT_*, LOCK, SILNIK_RIGHT — wylewkami).
 Automaty się nasyciły (dotrasuj: 67 → 60). Dalej: przysunąć DP83825I i kwarce do BGA albo poluzować okolice
 (`dotrasuj.py --zwolnij U?`), wylewki silnika `strefy_mocy.py`, resztę ręcznie w KiCad.
+
+## 15c2b, kolejna runda (2026-12-05)
+
+`dotrasuj.py` z tymi samymi opcjami co wyżej (bez `--chron`, bez `--napraw`) + `sprzatnij.py` ×3: **63 → 56 niepołączonych,
+0 naruszeń odstępów** (8 × `hole_clearance` jak dotąd — do przejrzenia w KiCad). Druga runda i `--najpierw SILNIK_RIGHT,
+MOT_BOCZNIK,LOCK` nic już nie dały. Próba `--zwolnij U9,Y1,Y2` (zerwanie ścieżek wokół DP83825I i kwarców) pogorszyła
+wynik do 77 — odrzucona. Automat bez przesuwania części jest nasycony.
+
+Zostało (sieć ×liczba padów, zwykle 1 połączenie): GND ×6, V3V3_STER ×5 (przelotki do płaszczyzn), Ethernet RMII przy
+DP83825I (ENET_RX0/RX1/TX0/RX_ER/CRS_DV/REF_CLK_50M/MDC/RST/PWDN), JTAG/SWD/DEBUG (TDI/TDO/TCK/MOD, SWD_CLK, SWO, EN,
+PROGRAM, BOOT_MODE0), LED_PIN5/6/9/11/12, XTALI/XTALO, VDD_SNVS_IN/CAP, NVCC_PLL, USB_VBUS_MCU, silnik (SILNIK_RIGHT,
+MOT_BOCZNIK, LOCK, MOT_PWM_PIN2, MOT_DIR_PIN4, MOT_nFAULT), wejścia (WORK_WE, REMOTE_WE, PRESSURE_A10, A12B/A13B_MCU,
+SDA, SDA_5V, SERIAL2_RX, RADIO_DO_SERIAL3_RX, PWM2_PIN3).
