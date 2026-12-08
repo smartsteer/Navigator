@@ -27,6 +27,7 @@ struct Command {
   bool mainOpen = false;
   bool lights = false;
   bool threePin = true;
+  bool motor = false;         // bit3: zawór z silniczkiem (krańcówka albo stop po prądzie) — tylko płytka Lite
   uint16_t sections = 0;      // bit0 = sekcja 1
   uint8_t sectionCount = 1;   // 1–13
   uint16_t twoPinDriveMs = 3000;

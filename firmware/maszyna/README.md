@@ -1,4 +1,4 @@
-# Firmware płytki Maszyna (ESP32) — etap 18a
+# Firmware płytki Maszyna (ESP32) — etap 18a + wersja Lite (16Lc)
 
 Płytka: [hardware/maszyna](../../hardware/maszyna) (piny z `kicad/maszyna.py`). Protokół: [docs/MASZYNA.md](../../docs/MASZYNA.md). Licencja GPLv3.
 
@@ -18,6 +18,19 @@ Płytka: [hardware/maszyna](../../hardware/maszyna) (piny z `kicad/maszyna.py`).
 - Błędy mostków: nFAULT 8 × DRV8962 przez 74HC165 (jeden układ = 2 mostki — błąd zgłaszany dla obu). **Przerwy w obwodzie DRV8962 nie wykrywa** (tylko zwarcie, przegrzanie, za niskie napięcie).
 - Watchdog 2 s.
 
+## Płytka Maszyna Lite (`env:maszyna-lite`, etap 16Lc)
+
+Ten sam kod logiki (`machine.cpp`, `protocol.cpp`, `sensors.cpp`), osobny `src/main_lite.cpp` i `src/config_lite.h`
+(piny z `hardware/maszyna-lite/kicad/lite.py`). Plik: `.pio/build/maszyna-lite/firmware.bin`, w Actions `maszyna-lite-firmware.bin`.
+
+- Wyjścia: 4 × 74HC595, 2 bity na mostek DRV8870 (bit 2k = IN1, 2k+1 = IN2; wyjście k = sekcja k+1, 13 główny, 14 regulacyjny), nOE trzymane w 1 do pierwszego zapisu.
+- Prąd każdego mostka (bocznik 0,15 Ω → 74HC4067 → GPIO34, ADC 0 dB): co 3 ms następny kanał, obieg ~45 ms. Kanały multipleksera wg `LITE_MUX_CH` (kanał 10 wolny).
+- **Typ zaworu „silniczek”** (bit3 PGN 160): koniec ruchu, gdy krańcówka rozłączy (prąd < 50 mA przez 100 ms po ruchu) albo silnik stanie na końcu (≥ 1,7 A przez 300 ms → hamowanie 100 ms, wyłączenie); najpóźniej po czasie maksymalnym.
+- 2‑pin: koniec po zaniku prądu (krańcówki Arag) zamiast pełnych 3 s. 3‑pin: sygnał na stałe (zamknięty = IN1 0, IN2 1).
+- Błędy wyjść z prądu: **przerwa** = ruch ze znanego położenia bez prądu przez 0,5 s; **zwarcie** = 2‑pin / 3‑pin na ograniczeniu ≥ 1 s. Pierwszy ruch po starcie nie zgłasza przerwy (zawór mógł już stać w miejscu).
+- Ciśnienie (GPIO36) i zasilanie (GPIO39, dzielnik 100k/15k) z ADC1 ESP32 z kalibracją eFuse; brak GPS (prędkość w PGN 161 = brak).
+- **Ryzyko do sprawdzenia:** ESP32 przy 0 dB słabo mierzy poniżej ~50–100 mV (≈ 0,3–0,7 A na boczniku). Próg „płynie” 100 mA może nie zadziałać przy bardzo słabych zaworach — wtedy ruch kończy się po czasie (jak dotąd), a przerwa może być zgłaszana fałszywie. Rozwiązanie sprzętowe: wzmacniacz ×10 przed multiplekserem (lista elektronika, pkt 5).
+
 ## Jeszcze nie (18b)
 
 Tryb zgodny z AgOpenGPS (PGN 239 z AgIO przez Wi‑Fi), silnik 15 A (PWM, kierunek, prąd — dopisać do PGN 160/161), ustawienia czujnika ciśnienia z Navigatora, prąd lamp (IS BTS50015).
@@ -25,8 +38,9 @@ Tryb zgodny z AgOpenGPS (PGN 239 z AgIO przez Wi‑Fi), silnik 15 A (PWM, kierun
 ## Budowa i wgrywanie
 
 ```
-pio run -d firmware/maszyna                 # .pio/build/maszyna/firmware.bin
-pio run -d firmware/maszyna -t upload       # przez USB-C
+pio run -d firmware/maszyna                          # obie płytki
+pio run -d firmware/maszyna -e maszyna -t upload      # pełna, przez USB-C
+pio run -d firmware/maszyna -e maszyna-lite -t upload # Lite
 ```
 
 Gotowy plik `maszyna-firmware.bin` jest w każdej budowie GitHub Actions (Artifacts). Bez PlatformIO: `esptool.py write_flash 0x10000 maszyna-firmware.bin` (bootloader i partycje — pierwsze wgranie przez PlatformIO).

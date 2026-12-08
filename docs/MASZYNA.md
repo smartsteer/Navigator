@@ -19,10 +19,10 @@ Ramka jak w AgOpenGPS: `0x80 0x81 źródło PGN długość dane CRC`, CRC = mło
 | bajt | znaczenie |
 |---|---|
 | 0 | licznik 0–255, rośnie z każdą ramką |
-| 1 | bit0 zawór główny otwarty, bit1 oświetlenie robocze, bit2 zawory Arag 3‑pin (0 = 2‑pin) |
+| 1 | bit0 zawór główny otwarty, bit1 oświetlenie robocze, bit2 zawory Arag 3‑pin (0 = 2‑pin), bit3 zawory z silniczkiem — krańcówka albo stop po prądzie (wtedy bit2 = 0; tylko płytka Lite, inne płytki sterują jak 2‑pin) |
 | 2–3 | maska sekcji, bit0 = sekcja 1 … bit12 = sekcja 13; 1 = otwarta |
 | 4 | liczba sekcji 1–13 (ustawiana w Navigatorze; płytka uniwersalna ma 13 kanałów) |
-| 5 | czas zasilania zaworu 2‑pin po przestawieniu ×100 ms (0 = 3 s) |
+| 5 | czas zasilania zaworu 2‑pin po przestawieniu ×100 ms (0 = 3 s); przy silniczku czas maksymalny ruchu (Navigator wysyła 12 s) |
 | 6–7 | impuls zaworu regulacyjnego w ms (int16): + więcej cieczy, − mniej; wykonywany **raz na licznik** |
 
 Regulacja dawki (PID, uczenie zaworu) liczy się w Navigatorze — płytka tylko wykonuje impulsy.
@@ -64,4 +64,5 @@ Płytka Ster składa 0x380 + 0x381 w PGN 161 (bit0 „łączność” = ramki z 
 
 - Brak polecenia (PGN 160 / CAN 0x300) przez **0,5 s** → płytka Maszyna zamyka zawór główny i wszystkie sekcje, zawór regulacyjny zostaje w miejscu, flaga „zabezpieczenie”.
 - Zawór 2‑pin zasilany tylko przez ustawiony czas po zmianie stanu (zawory Arag mają wyłączniki krańcowe, ale nie trzymamy prądu bez potrzeby).
-- Każde wyjście z diagnostyką przerwy i zwarcia → alarm w Navigatorze.
+- Każde wyjście z diagnostyką przerwy i zwarcia → alarm w Navigatorze (pełna płytka: nFAULT DRV8962; Lite: pomiar prądu każdego mostka).
+- Płytka Lite kończy ruch 2‑pin / silniczka po prądzie: krańcówka rozłączyła (był prąd, potem < 50 mA przez 100 ms) albo silniczek zablokowany na końcu (≥ 1,7 A przez 300 ms → hamowanie 100 ms i wyłączenie); zawsze najpóźniej po czasie z bajtu 5.

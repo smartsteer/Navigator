@@ -49,6 +49,20 @@ uint8_t supplyDeciVolts(float ain1Volts) {
 
 bool supplyFault(uint8_t dv) { return dv < 105 || dv > 160; }
 
+uint8_t supplyDeciVoltsLite(float adcVolts) {
+  float v = adcVolts * (115.0f / 15.0f) * 10.0f;  // dzielnik 100k/15k
+  if (v < 0) v = 0;
+  if (v > 255) v = 255;
+  return (uint8_t)(v + 0.5f);
+}
+
+uint16_t shuntMilliAmps(float mv) {
+  float ma = mv / 0.15f;  // R_ISEN = 0,15 Ω
+  if (ma < 0) ma = 0;
+  if (ma > 65535) ma = 65535;
+  return (uint16_t)(ma + 0.5f);
+}
+
 static int hex(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;

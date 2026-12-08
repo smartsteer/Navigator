@@ -240,6 +240,176 @@ static void testSensors() {
   CHECK(n.speedCentiKmh() == -1);
 }
 
+
+// Płytka Lite: ramka z silniczkiem (wspólna z SprayerFirmwareVectorTest.motorCommandFrameMatchesFirmware)
+static const uint8_t MOTOR_FRAME[] = {0x80, 0x81, 0x7F, 0xA0, 0x08, 0x06, 0x09, 0x03, 0x00, 0x02, 0x78, 0x00, 0x00, 0xB3};
+
+static bool in1(uint32_t bits, int k) { return (bits >> (2 * k)) & 1; }
+static bool in2(uint32_t bits, int k) { return (bits >> (2 * k + 1)) & 1; }
+
+static Command motorCmd(uint16_t sections) {
+  Command c;
+  c.mainOpen = true;
+  c.threePin = false;
+  c.motor = true;
+  c.sectionCount = 2;
+  c.sections = sections;
+  c.twoPinDriveMs = 12000;
+  return c;
+}
+
+static void testLiteProtocolAndMapping() {
+  FrameParser p;
+  int got = 0;
+  for (uint8_t b : MOTOR_FRAME) got += p.feed(b);
+  CHECK(got == 1);
+  Command c;
+  CHECK(decodeCommand(p.data(), p.length(), c));
+  CHECK(c.motor && !c.threePin && c.mainOpen && c.sections == 3 && c.twoPinDriveMs == 12000);
+  // stara ramka bez bitu3 = nie silniczek
+  CHECK(decodeCommand(CMD_FRAME + 5, 8, c) && !c.motor && c.threePin);
+  for (int k = 0; k < LITE_OUTPUTS; k++) CHECK(liteOutputOfBridge(bridgeOfLiteOutput(k)) == k);
+  CHECK(liteOutputOfBridge(S(1)) == 0 && liteOutputOfBridge(S(13)) == 12);
+  CHECK(liteOutputOfBridge(15) == -1);
+  Drive d[BRIDGES] = {};
+  d[S(1)] = Drive::A_HIGH;
+  d[S(2)] = Drive::B_HIGH;
+  d[S(3)] = Drive::SIG_LOW;
+  d[BRIDGE_REG] = Drive::BRAKE;
+  uint32_t bits = liteBits(d);
+  CHECK(in1(bits, 0) && !in2(bits, 0));
+  CHECK(!in1(bits, 1) && in2(bits, 1));
+  CHECK(!in1(bits, 2) && in2(bits, 2));
+  CHECK(in1(bits, 14) && in2(bits, 14));
+  CHECK((bits & ~((1u << 6) - 1) & ~(3u << 28)) == 0);
+  CHECK(shuntMilliAmps(300.0f) == 2000 && shuntMilliAmps(-3.0f) == 0);
+  CHECK(supplyDeciVoltsLite(13.8f * 15.0f / 115.0f) == 138);
+}
+
+// Lite 3‑pin: otwarty IN1, zamknięty IN2 (A do masy), na stałe
+static void testLiteThreePin() {
+  Machine m;
+  Command c;
+  c.mainOpen = true;
+  c.sectionCount = 1;
+  c.sections = 1;
+  m.command(c, 0);
+  uint32_t bits = 0;
+  for (uint32_t t = 0; t <= 200; t += 10) {
+    m.command(c, t);
+    bits = m.tickLite(t);
+  }
+  CHECK(in1(bits, 13) && !in2(bits, 13));  // główny otwarty
+  CHECK(in1(bits, 0) && !in2(bits, 0));    // sekcja 1 otwarta
+  CHECK(!in1(bits, 1) && in2(bits, 1));    // sekcja 2 zamknięta (sygnał = masa)
+  // zwarcie: prąd na ograniczeniu > 1 s → błąd sekcji 1
+  for (uint32_t t = 210; t <= 1400; t += 10) {
+    m.command(c, t);
+    m.current(S(1), 2000, t);
+    m.tickLite(t);
+  }
+  uint16_t sf;
+  uint8_t mf;
+  m.currentFaults(sf, mf);
+  CHECK(sf == 1 && mf == 0);
+}
+
+// Symulacja prądu silniczka: rozruch, jazda, potem krańcówka (0 mA) albo blokada (ograniczenie 2 A).
+static void testLiteMotor() {
+  Machine m;
+  Command c = motorCmd(0b01);
+  uint32_t t = 0;
+  m.command(c, t);
+  m.tickLite(t);
+  // po starcie zamykanie: główny i sekcje kolejno; sekcja 1 (krańcówka) — prąd 600 mA przez 2 s, potem 0
+  uint32_t sec1Start = 0;
+  bool sec1Ended = false;
+  uint32_t sec1End = 0;
+  bool sawOpenDrive = false;
+  for (t = 10; t <= 4000; t += 10) {
+    m.command(c, t);
+    Drive d = m.drive(S(1));
+    if (d == Drive::A_HIGH && !sawOpenDrive) { sawOpenDrive = true; sec1Start = t; }
+    if (sawOpenDrive) {
+      uint16_t ma = t - sec1Start < 2000 ? 600 : 0;
+      if (t % 50 == 0) m.current(S(1), ma, t);
+    }
+    // zawór główny bez krańcówki — blokuje się po 1 s (prąd na ograniczeniu)
+    if (t % 50 == 0) m.current(BRIDGE_MAIN, t < 1000 ? 500 : 2000, t);
+    m.tickLite(t);
+    if (sawOpenDrive && !sec1Ended && m.drive(S(1)) == Drive::OFF) { sec1Ended = true; sec1End = t; }
+  }
+  CHECK(sawOpenDrive);
+  CHECK(sec1Ended && sec1End - sec1Start >= 2100 && sec1End - sec1Start <= 2300);  // ~100 ms bez prądu
+  CHECK(m.drive(BRIDGE_MAIN) == Drive::OFF);  // zablokowany → hamowanie → wyłączony
+  uint16_t sf;
+  uint8_t mf;
+  m.currentFaults(sf, mf);
+  CHECK(sf == 0 && mf == 0);
+}
+
+static void testLiteMotorStallBrakeAndOpen() {
+  Machine m;
+  Command c = motorCmd(0);
+  uint32_t t = 0;
+  for (; t <= 3000; t += 10) {  // start: zamknij wszystko; prąd na ograniczeniu → hamowanie po ~300 ms
+    m.command(c, t);
+    for (int k = 0; k < LITE_OUTPUTS - 1; k++) m.current(bridgeOfLiteOutput(k), 2000, t);
+    m.tickLite(t);
+  }
+  CHECK(m.drive(BRIDGE_MAIN) == Drive::OFF && m.drive(S(1)) == Drive::OFF);
+  // otwórz sekcję 2 — brak prądu (przerwa w przewodzie): błąd po 0,5 s
+  c.sections = 0b10;
+  bool braked = false;
+  for (uint32_t end = t + 1000; t <= end; t += 10) {
+    m.command(c, t);
+    m.current(S(2), 0, t);
+    m.tickLite(t);
+    if (m.drive(S(2)) == Drive::BRAKE) braked = true;
+  }
+  uint16_t sf;
+  uint8_t mf;
+  m.currentFaults(sf, mf);
+  CHECK(sf == 0b10);
+  CHECK(m.drive(S(2)) == Drive::A_HIGH);  // dalej próbuje do czasu maksymalnego
+  CHECK(!braked);
+  // zawór zablokowany na końcu: hamowanie 100 ms, potem wyłączony
+  int brakeTicks = 0;
+  for (uint32_t end = t + 1000; t <= end; t += 10) {
+    m.command(c, t);
+    m.current(S(2), 2000, t);
+    m.tickLite(t);
+    if (m.drive(S(2)) == Drive::BRAKE) brakeTicks++;
+  }
+  CHECK(brakeTicks >= 9 && brakeTicks <= 11);
+  CHECK(m.drive(S(2)) == Drive::OFF);
+}
+
+// 2‑pin z pomiarem prądu: koniec po zaniku prądu zamiast pełnych 3 s
+static void testLiteTwoPinCurrentEnd() {
+  Machine m;
+  Command c;
+  c.threePin = false;
+  c.mainOpen = true;
+  c.sectionCount = 1;
+  c.sections = 0;
+  uint32_t t = 0;
+  for (; t <= 4000; t += 10) {  // start: wszystko zamknij (bez pomiaru: po czasie)
+    m.command(c, t);
+    m.tickLite(t);
+  }
+  c.sections = 1;
+  uint32_t start = t;
+  uint32_t endAt = 0;
+  for (uint32_t end = t + 4000; t <= end; t += 10) {
+    m.command(c, t);
+    m.current(S(1), t - start < 800 ? 400 : 10, t);
+    uint32_t bits = m.tickLite(t);
+    if (!endAt && t > start && !in1(bits, 0) && !in2(bits, 0)) endAt = t;
+  }
+  CHECK(endAt && endAt - start >= 900 && endAt - start <= 1000);
+}
+
 int main() {
   testProtocol();
   testFailsafeAndThreePin();
@@ -248,6 +418,11 @@ int main() {
   testMapping();
   testFaults();
   testSensors();
+  testLiteProtocolAndMapping();
+  testLiteThreePin();
+  testLiteMotor();
+  testLiteMotorStallBrakeAndOpen();
+  testLiteTwoPinCurrentEnd();
   printf("%d sprawdzeń, %d błędów\n", checks, fails);
   return fails ? 1 : 0;
 }

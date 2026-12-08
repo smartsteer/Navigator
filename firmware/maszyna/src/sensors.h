@@ -29,6 +29,10 @@ int32_t pressureCentiBar(float ain0Volts, PressureInput in, float rangeBar);
 // AIN1 (dzielnik 100k/10k) → napięcie zasilania ×0,1 V.
 uint8_t supplyDeciVolts(float ain1Volts);
 bool supplyFault(uint8_t deciVolts);  // < 10,5 V albo > 16 V
+// Płytka Lite: dzielnik zasilania 100k/15k (GPIO39) → ×0,1 V.
+uint8_t supplyDeciVoltsLite(float adcVolts);
+// Płytka Lite: napięcie bocznika 0,15 Ω mostka DRV8870 (mV, z multipleksera) → prąd mA.
+uint16_t shuntMilliAmps(float shuntMilliVolts);
 
 // GPS płytki (Quectel L76K): z RMC prędkość, z GGA satelity i fix. Tylko do prędkości.
 class NmeaSpeed {

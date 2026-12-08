@@ -511,10 +511,12 @@ private fun SprayerSettings(hw: HardwareController) {
             }
             Panel(Modifier.fillMaxWidth()) {
                 SectionTitle("Zawory i pomiar")
-                SettingRow("Zawory Arag") {
-                    Segmented(listOf("2‑pin", "3‑pin"), if (c.valveType == ValveType.ARAG_2PIN) 0 else 1,
-                        { set(c.copy(valveType = if (it == 0) ValveType.ARAG_2PIN else ValveType.ARAG_3PIN)) })
+                SettingRow("Zawory") {
+                    Segmented(listOf("2‑pin", "3‑pin", "Silniczek"), c.valveType.ordinal,
+                        { set(c.copy(valveType = ValveType.entries[it])) })
                 }
+                if (c.valveType == ValveType.MOTOR)
+                    Label("Silniczek z krańcówką albo bez — koniec ruchu po prądzie (tylko płytka Maszyna Lite).")
                 Label("Pomiar przepływu")
                 FlowMode.entries.forEach { m -> OptionRow(m.label, c.flowMode == m) { set(c.copy(flowMode = m)) } }
                 SettingRow("Impulsy przepływomierza na litr") {

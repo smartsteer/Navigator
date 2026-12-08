@@ -78,10 +78,11 @@ jobs:
           pip install -q platformio
           pio run -d firmware/maszyna
           mkdir -p dist-fw && cp firmware/maszyna/.pio/build/maszyna/firmware.bin dist-fw/maszyna-firmware.bin
+          cp firmware/maszyna/.pio/build/maszyna-lite/firmware.bin dist-fw/maszyna-lite-firmware.bin
       - uses: actions/upload-artifact@v4
         with:
           name: maszyna-firmware
-          path: dist-fw/maszyna-firmware.bin
+          path: dist-fw/*.bin
 
   release:
     name: Wydanie (GitHub Release)

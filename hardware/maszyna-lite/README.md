@@ -159,7 +159,7 @@ i CAN na krótkiej krawędzi, ESP32 anteną do krawędzi, bez miedzi pod anteną
 
 Mieści się w celu 150–250 zł z AT8870 i tanią skrzynką; z DRV8870 i lepszą skrzynką — górna granica.
 
-## Firmware (etap 16Lc)
+## Firmware (etap 16Lc — zrobione 2026-12-08, opis w [firmware/maszyna/README.md](../../firmware/maszyna/README.md))
 
 Ten sam kod z `firmware/maszyna` (protokół, zabezpieczenia, przepływomierz, CAN, Bluetooth, USB). Różnice:
 osobne środowisko `[env:maszyna-lite]` z `-DSS_BOARD_LITE` i własnym `config_lite.h`; warstwa wyjść: 4 × 74HC595

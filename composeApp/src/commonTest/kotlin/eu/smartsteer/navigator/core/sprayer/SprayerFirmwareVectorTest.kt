@@ -25,6 +25,19 @@ class SprayerFirmwareVectorTest {
     }
 
     @Test
+    fun motorCommandFrameMatchesFirmware() {
+        // Zawór z silniczkiem: bit3 bajtu 1 (bit2 = 0), czas maksymalny 12 s (120 × 100 ms)
+        val f = SprayerCommand(
+            counter = 6, mainOpen = true, sections = 0b11, sectionCount = 2,
+            valveType = ValveType.MOTOR, twoPinDriveMs = 12_000,
+        ).toFrame()
+        assertContentEquals(
+            bytes(0x80, 0x81, 0x7F, 0xA0, 0x08, 0x06, 0x09, 0x03, 0x00, 0x02, 0x78, 0x00, 0x00, 0xB3), f,
+        )
+        assertEquals(ValveType.MOTOR, SprayerCommand.from(assertNotNull(AogFrame.parse(f)))?.valveType)
+    }
+
+    @Test
     fun statusFrameFromFirmwareParses() {
         val f = bytes(
             0x80, 0x81, 0x7E, 0xA1, 0x14, 0x09, 0x03, 0x04, 0x03, 0x02, 0x01, 0xE9, 0x5B, 0x00, 0x00,

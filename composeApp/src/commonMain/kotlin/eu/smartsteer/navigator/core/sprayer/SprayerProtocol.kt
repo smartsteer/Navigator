@@ -29,16 +29,22 @@ object SprayerPgn {
     const val FAILSAFE_MS = 500
 }
 
-enum class ValveType { ARAG_2PIN, ARAG_3PIN }
+/**
+ * Typ zaworów sekcji i zaworu głównego.
+ * [MOTOR] — zawór z silniczkiem („jak od wycieraczek”), z krańcówką albo bez: płytka Maszyna Lite kończy ruch
+ * po prądzie (krańcówka rozłączyła albo silnik zablokowany na końcu). Starsze płytki traktują go jak 2‑pin.
+ */
+enum class ValveType { ARAG_2PIN, ARAG_3PIN, MOTOR }
 
 /**
  * PGN 160 — polecenie dla opryskiwacza.
  *
  * [0] licznik (0–255, rośnie z każdą ramką)
- * [1] flagi: bit0 zawór główny otwarty, bit1 oświetlenie robocze, bit2 zawory 3‑pin (0 = 2‑pin)
+ * [1] flagi: bit0 zawór główny otwarty, bit1 oświetlenie robocze, bit2 zawory 3‑pin (0 = 2‑pin),
+ *     bit3 zawory z silniczkiem (wtedy bit2 = 0; płytka bez obsługi bitu3 steruje jak 2‑pin)
  * [2..3] maska sekcji (bit0 = sekcja 1 … bit12 = sekcja 13), 1 = otwarta
  * [4] liczba sekcji 1–13
- * [5] czas zasilania zaworu 2‑pin po przestawieniu, ×100 ms (0 = domyślnie 3 s)
+ * [5] czas zasilania zaworu 2‑pin po przestawieniu, ×100 ms (0 = domyślnie 3 s); przy silniczku = czas maksymalny ruchu
  * [6..7] impuls zaworu regulacyjnego w ms, ze znakiem: + otwiera (więcej cieczy), − zamyka.
  *        Wykonywany raz dla danego licznika (powtórzona ramka nie dubluje impulsu).
  */
@@ -63,6 +69,7 @@ data class SprayerCommand(
         if (mainOpen) f = f or 1
         if (workLights) f = f or 2
         if (valveType == ValveType.ARAG_3PIN) f = f or 4
+        if (valveType == ValveType.MOTOR) f = f or 8
         d[1] = f.toByte()
         val m = sections and ((1 shl sectionCount) - 1)
         d[2] = (m and 0xFF).toByte()
@@ -91,7 +98,11 @@ data class SprayerCommand(
                 counter = d[0].u8(),
                 mainOpen = f and 1 != 0,
                 workLights = f and 2 != 0,
-                valveType = if (f and 4 != 0) ValveType.ARAG_3PIN else ValveType.ARAG_2PIN,
+                valveType = when {
+                    f and 8 != 0 -> ValveType.MOTOR
+                    f and 4 != 0 -> ValveType.ARAG_3PIN
+                    else -> ValveType.ARAG_2PIN
+                },
                 sections = d[2].u8() or (d[3].u8() shl 8),
                 sectionCount = n,
                 twoPinDriveMs = if (t == 0) 3000 else t * 100,

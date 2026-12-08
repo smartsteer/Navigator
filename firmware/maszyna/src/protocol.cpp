@@ -19,7 +19,8 @@ static bool decodeBase(const uint8_t* d, Command& c) {
   c.counter = d[0];
   c.mainOpen = d[1] & 1;
   c.lights = d[1] & 2;
-  c.threePin = d[1] & 4;
+  c.motor = d[1] & 8;
+  c.threePin = !c.motor && (d[1] & 4);
   c.sectionCount = n;
   c.sections = (uint16_t)(d[2] | (d[3] << 8)) & (uint16_t)((1u << n) - 1);
   c.twoPinDriveMs = d[5] == 0 ? 3000 : d[5] * 100;

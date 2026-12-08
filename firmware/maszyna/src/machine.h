@@ -1,5 +1,6 @@
-// Logika płytki Maszyna bez Arduino: polecenia, zabezpieczenie 0,5 s, zawory 2/3‑pin, zawór regulacyjny,
-// stan wyjść 16 mostków DRV8962 (48 bitów do łańcucha 6 × 74HC595). Testy: firmware/maszyna/test.
+// Logika płytki Maszyna bez Arduino: polecenia, zabezpieczenie 0,5 s, zawory 2/3‑pin / silniczek, zawór regulacyjny.
+// Wynik: stan każdego mostka (Drive) → bity dla płytki pełnej (tick: 16 × DRV8962, 48 bitów, 6 × 74HC595)
+// albo Lite (tickLite: 15 × DRV8870, 2 bity na mostek, 4 × 74HC595). Testy: firmware/maszyna/test.
 //
 // Bity rejestrów (hardware/maszyna/kicad/maszyna.py): mostek b → bit 3b = IN_A, 3b+1 = IN_B, 3b+2 = EN.
 // Mostki: 0–12 sekcje (kolejność w BRIDGE_SECTION), 13 zawór główny, 14 zawór regulacyjny, 15 rezerwa.
@@ -22,14 +23,45 @@ const uint32_t SWITCH_GAP_MS = 50;     // sekcje przestawiane kolejno (szczyt pr
 const uint32_t REG_BRAKE_MS = 100;     // po impulsie silnik zaworu regulacyjnego hamowany
 const int32_t REG_MAX_PENDING_MS = 5000;
 
+// Stan mostka niezależny od płytki.
+//  A_HIGH: A = +12, B = masa (otwórz 2‑pin / silniczek, sygnał 3‑pin = otwarty)
+//  B_HIGH: A = masa, B = +12 (zamknij 2‑pin / silniczek)
+//  SIG_LOW: sygnał 3‑pin = zamknięty (pełna: A do masy; Lite: IN1=0 IN2=1 — B w 3‑pin niepodłączone)
+//  BRAKE: oba do masy (silnik zaworu hamowany)
+enum class Drive : uint8_t { OFF, A_HIGH, B_HIGH, SIG_LOW, BRAKE };
+
+// Płytka Lite (hardware/maszyna-lite/kicad/lite.py): wyjście k = 0–12 sekcja k+1, 13 główny, 14 regulacyjny;
+// bity 74HC595: 2k = IN1, 2k+1 = IN2. Mostek (numeracja logiki, jak w pełnej) → wyjście Lite i odwrotnie.
+const int LITE_OUTPUTS = 15;
+int liteOutputOfBridge(int bridge);
+int bridgeOfLiteOutput(int output);
+// Kanał multipleksera 74HC4067 z prądem wyjścia Lite k (kanał 10 wolny — zmiana pod ścieżki 2026-11-24).
+const uint8_t LITE_MUX_CH[LITE_OUTPUTS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 11, 12, 13, 14};
+uint32_t liteBits(const Drive* drives);  // 16 stanów → 32 bity łańcucha Lite
+
+// Pomiar prądu (tylko Lite) — progi końca ruchu (hardware/maszyna-lite/README.md, „Jak firmware kończy ruch”).
+const uint16_t I_MOVE_MA = 100;     // płynie = silnik/zawór się rusza
+const uint16_t I_LOW_MA = 50;       // poniżej = krańcówka rozłączyła / brak obciążenia
+const uint16_t I_LIMIT_MA = 1700;   // blisko ograniczenia 2 A = zablokowany / zwarcie
+const uint32_t LOW_END_MS = 100;    // tyle bez prądu po ruchu = koniec (krańcówka)
+const uint32_t STALL_END_MS = 300;  // tyle na ograniczeniu = koniec (silniczek bez krańcówki)
+const uint32_t SHORT_MS = 1000;     // 2‑pin / 3‑pin tyle na ograniczeniu = zwarcie
+const uint32_t OPEN_MS = 500;       // ruch bez prądu przez tyle = przerwa
+const uint32_t MOTOR_BRAKE_MS = 100;
+
 class Machine {
  public:
   // Polecenie z USB / Bluetooth (pełne PGN 160) albo z CAN (0x300 + osobno 0x301).
   void command(const Command& c, uint32_t nowMs);
   // Impuls zaworu regulacyjnego — wykonywany raz dla danego licznika, zaległe impulsy się sumują.
   void regPulse(uint8_t counter, int16_t ms, uint32_t nowMs);
-  // Wywoływać często (co ~10 ms). Zwraca stan 48 wyjść rejestrów.
+  // Prąd mostka (tylko płytka Lite, co ~50 ms na wyjście). Bez wywołań — koniec ruchu tylko po czasie (pełna płytka).
+  void current(int bridge, uint16_t mA, uint32_t nowMs);
+  // Wywoływać często (co ~10 ms). Pełna płytka: stan 48 wyjść rejestrów.
   uint64_t tick(uint32_t nowMs);
+  // Płytka Lite: 32 bity łańcucha 4 × 74HC595.
+  uint32_t tickLite(uint32_t nowMs);
+  Drive drive(int bridge) const { return drives_[bridge]; }
 
   bool failsafe() const { return failsafe_; }
   bool everCommanded() const { return have_; }
@@ -40,10 +72,14 @@ class Machine {
 
   // nFAULT z 74HC165 (bit k = układ k, 0 = błąd) → maski błędów do PGN 161.
   void faults(uint8_t nFault, uint16_t& sectionFaults, uint8_t& machineFaults) const;
+  // Płytka Lite: błędy z pomiaru prądu (przerwa / zwarcie) → maski do PGN 161.
+  void currentFaults(uint16_t& sectionFaults, uint8_t& machineFaults) const;
 
  private:
+  void step(uint32_t nowMs);
   void startBrake(uint32_t nowMs, uint32_t ms);
   void bridge(uint64_t& bits, int b, bool ina, bool inb, bool en) const;
+  bool currentEnd(int b, uint32_t nowMs, bool motor, bool& brake);
 
   Command cmd_;
   bool have_ = false;
@@ -56,6 +92,19 @@ class Machine {
   uint32_t driveUntil_[14] = {0};
   bool driving_[14] = {false};
   uint32_t nextSwitchMs_ = 0;
+  Drive drives_[BRIDGES] = {};
+
+  // pomiar prądu (Lite)
+  bool fb_[14] = {false};          // ten mostek ma pomiar prądu
+  uint16_t mA_[14] = {0};
+  bool seen_[14] = {false};        // w tym ruchu płynął prąd
+  uint32_t driveStart_[14] = {0};
+  uint32_t lowSince_[14] = {0}, limitSince_[14] = {0};
+  bool low_[14] = {false}, limit_[14] = {false};
+  bool knownBefore_[14] = {false}; // poprzedni stan był znany (nie pierwszy ruch po starcie)
+  bool fault_[14] = {false};
+  uint32_t brakeUntil_[14] = {0};
+  bool motorBraking_[14] = {false};
 
   int32_t regPending_ = 0;   // ms, + otwiera
   int8_t regDir_ = 0;

@@ -338,6 +338,11 @@ class VirtualTank(var capacityL: Double) {
  * Wywoływany co ~100 ms z bieżącą prędkością, maską sekcji (z automatu sekcji Navigatora) i stanem płytki.
  */
 class SprayerComputer(var config: SprayerConfig) {
+    companion object {
+        /** Czas maksymalny ruchu zaworu z silniczkiem (bezpiecznik programowy płytki Lite). */
+        const val MOTOR_MAX_MS = 12_000
+    }
+
     val flowMeter = FlowMeter(config.pulsesPerLiter)
     val tank = VirtualTank(config.tankCapacityL)
     private var controller = newController()
@@ -412,6 +417,8 @@ class SprayerComputer(var config: SprayerConfig) {
             sectionCount = n,
             valveType = config.valveType,
             workLights = workLights,
+            // silniczek: płytka kończy ruch po prądzie, to tylko czas maksymalny (wolne zawory kulowe ~5–8 s)
+            twoPinDriveMs = if (config.valveType == ValveType.MOTOR) MOTOR_MAX_MS else 3000,
             regPulseMs = lastPulseMs,
         )
     }
