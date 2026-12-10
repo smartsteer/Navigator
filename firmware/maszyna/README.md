@@ -47,6 +47,19 @@ Obie płytki są serwerem **Bluetooth LE** dla panelu (`ble_panel.h`, obok Bluet
 Navigatora (USB / SPP, CAN 0x385), PGN 163 z Navigatora (albo CAN 0x386/0x387) → powiadomienie do panelu. Logika
 przekaźnika (`PanelRelay`) w `protocol.cpp`, testy w `test/`.
 
+## Tryb „Hydraulika” (23b)
+
+Płytka (pełna albo Lite) przełączana raz przez USB: `TRYB HYDRAULIKA` / `TRYB OPRYSK` (restart). W trybie hydrauliki
+wyjścia sterowane **tylko panelem hydrauliki** przez BLE (Navigator nie steruje zaworami, lampy i silnik 15 A wyłączone),
+nazwa BLE „SmartSteer Hydraulika” (panel hydrauliki łączy się tylko z nią, panel oprysku nigdy):
+
+- dźwignia f w górę = cewka A mostka, w dół = cewka B (cewki do wspólnej masy), oba naraz = nic;
+- przycisk **HYDR. AKTYWNA** (START panelu) włącza tylko przy puszczonych dźwigniach, ponowne naciśnięcie = STOP;
+  sama gaśnie po 60 s bez ruchu;
+- **brak raportu z panelu 0,3 s → wszystkie zawory zamknięte i hydraulika nieaktywna**;
+- przypisanie dźwignia → mostek: `HYDR f m` (f 1–13, m 0–15, −1 = nieużywana), `HYDR` wypisuje; domyślnie dźwignia k =
+  wyjścia sekcji k (kostka A). Logika w `hydraulics.cpp` (testy), ustawienia w `hydr_cfg.h`.
+
 ## Budowa i wgrywanie
 
 ```
@@ -57,7 +70,7 @@ pio run -d firmware/maszyna -e maszyna-lite -t upload # Lite
 
 Gotowy plik `maszyna-firmware.bin` jest w każdej budowie GitHub Actions (Artifacts). Bez PlatformIO: `esptool.py write_flash 0x10000 maszyna-firmware.bin` (bootloader i partycje — pierwsze wgranie przez PlatformIO).
 
-Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp test_main.cpp -o t && ./t`.
+Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp ../src/hydraulics.cpp test_main.cpp -o t && ./t`.
 Wektory ramek są wspólne z Navigatorem (`SprayerFirmwareVectorTest.kt`).
 
 ## Próba bez płytki (płytka ESP32 DevKit)

@@ -58,6 +58,7 @@ enum class Link : uint8_t { CONNECTED, SEARCHING, PAIRING };
 // Jasności kanałów IS31FL3236A (0–255) dla wszystkich 45 kanałów. blink = faza migania (2 Hz).
 // Bez połączenia diody sekcji zgaszone (stan nieznany), dioda stanu: niebieska miga (szuka) / biała miga (parowanie),
 // zielona (połączony), żółta przy słabej baterii (< 15 %). Pierścień START: zielony = oprysk, czerwony = stop.
-void ledPwm(const Display& d, Link link, int batteryPct, bool blink, uint8_t out[LED_CHANNELS]);
+// Panel hydrauliki (hydraulic): pierścień przycisku HYDR. AKTYWNA żółty, gdy hydraulika aktywna, zgaszony — nieaktywna.
+void ledPwm(const Display& d, Link link, int batteryPct, bool blink, uint8_t out[LED_CHANNELS], bool hydraulic = false);
 
 }  // namespace panel

@@ -97,6 +97,8 @@ class PanelRelay {
   bool canDisplayPart(uint32_t id, const uint8_t* d, uint8_t len);  // true = komplet (A potem B)
   const uint8_t* displayData() const { return disp_; }
   bool displayFresh() { bool f = dispNew_; dispNew_ = false; return f; }
+  const uint8_t* raw() const { return rep_; }   // ostatni raport z BLE (bez bitu „połączony”)
+  uint32_t lastMs() const { return lastMs_; }
 
  private:
   uint8_t rep_[PANEL_REPORT_LEN] = {0};

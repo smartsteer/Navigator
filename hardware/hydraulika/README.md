@@ -40,5 +40,5 @@ funkcja 11, funkcja 12. Przy każdej dźwigni dioda — świeci, gdy funkcja pra
 ## Plan
 
 - **23a** — ta specyfikacja i wizualizacja.
-- **23b** — firmware płytki Maszyna: tryb „Hydraulika” (BLE z panelem, chwilowe wyjścia, zabezpieczenie 0,3 s, przypisanie wyjść).
+- **23b** — firmware płytki Maszyna: tryb „Hydraulika” (BLE z panelem, chwilowe wyjścia, zabezpieczenie 0,3 s, przypisanie wyjść) — **zrobione 2026-12-10**, opis w [firmware/maszyna/README.md](../../firmware/maszyna/README.md#tryb-hydraulika-23b).
 - **23c** — firmware panelu w wersji hydraulika + płyta czołowa obudowy (wspólna z 22c).

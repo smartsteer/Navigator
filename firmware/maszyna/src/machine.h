@@ -38,6 +38,7 @@ int bridgeOfLiteOutput(int output);
 // Kanał multipleksera 74HC4067 z prądem wyjścia Lite k (kanał 10 wolny — zmiana pod ścieżki 2026-11-24).
 const uint8_t LITE_MUX_CH[LITE_OUTPUTS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 11, 12, 13, 14};
 uint32_t liteBits(const Drive* drives);  // 16 stanów → 32 bity łańcucha Lite
+uint64_t fullBits(const Drive* drives);  // 16 stanów → 48 bitów łańcucha płytki pełnej
 
 // Pomiar prądu (tylko Lite) — progi końca ruchu (hardware/maszyna-lite/README.md, „Jak firmware kończy ruch”).
 const uint16_t I_MOVE_MA = 100;     // płynie = silnik/zawór się rusza

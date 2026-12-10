@@ -195,19 +195,28 @@ void Machine::step(uint32_t nowMs) {
   drives_[15] = Drive::OFF;
 }
 
-uint64_t Machine::tick(uint32_t nowMs) {
-  step(nowMs);
+uint64_t fullBits(const Drive* drives) {
   uint64_t bits = 0;
+  auto set = [&](int b, bool ina, bool inb, bool en) {
+    if (ina) bits |= 1ull << (3 * b);
+    if (inb) bits |= 1ull << (3 * b + 1);
+    if (en) bits |= 1ull << (3 * b + 2);
+  };
   for (int b = 0; b < BRIDGES; b++) {
-    switch (drives_[b]) {
-      case Drive::A_HIGH: bridge(bits, b, true, false, true); break;
-      case Drive::B_HIGH: bridge(bits, b, false, true, true); break;
+    switch (drives[b]) {
+      case Drive::A_HIGH: set(b, true, false, true); break;
+      case Drive::B_HIGH: set(b, false, true, true); break;
       case Drive::SIG_LOW:  // A do masy
-      case Drive::BRAKE: bridge(bits, b, false, false, true); break;
+      case Drive::BRAKE: set(b, false, false, true); break;
       case Drive::OFF: break;
     }
   }
   return bits;
+}
+
+uint64_t Machine::tick(uint32_t nowMs) {
+  step(nowMs);
+  return fullBits(drives_);
 }
 
 uint32_t Machine::tickLite(uint32_t nowMs) {

@@ -194,6 +194,9 @@ static void onDisplay(BLERemoteCharacteristic*, uint8_t* data, size_t len, bool)
 class ScanCb : public BLEAdvertisedDeviceCallbacks {
   void onResult(BLEAdvertisedDevice dev) override {
     if (!dev.haveServiceUUID() || !dev.isAdvertisingService(BLEUUID(SS_PANEL_SERVICE))) return;
+    // panel hydrauliki tylko z płytką w trybie „Hydraulika”, panel oprysku tylko z pozostałymi
+    bool hydBoard = dev.haveName() && String(dev.getName().c_str()).indexOf("Hydraulika") >= 0;
+    if (hydBoard != hydraulic) return;
     String a = dev.getAddress().toString().c_str();
     if (!pairing && savedAddr.length() && a != savedAddr) return;
     BLEDevice::getScan()->stop();
@@ -322,7 +325,7 @@ void loop() {
     lastLedMs = now;
     uint8_t pwm[LED_CHANNELS];
     Link l = connected ? Link::CONNECTED : (pairing ? Link::PAIRING : Link::SEARCHING);
-    ledPwm(shown, l, battery, (now / 250) & 1, pwm);
+    ledPwm(shown, l, battery, (now / 250) & 1, pwm, hydraulic);
     ledsWrite(pwm);
   }
   if (connected && now - lastEpdMs >= 5000 && (!epdEver || epdChanged(shown, epdShown))) {

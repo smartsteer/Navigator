@@ -56,6 +56,12 @@ int main() {
   assert(pwm[1] == 0 && pwm[41] == 255 && pwm[43] == 0);    // szuka: tylko niebieska dioda stanu
   ledPwm(d, Link::SEARCHING, 82, false, pwm);
   assert(pwm[41] == 0);
+  // panel hydrauliki: pierścień HYDR. AKTYWNA żółty przy aktywnej, zgaszony przy nieaktywnej
+  ledPwm(d, Link::CONNECTED, 82, false, pwm, true);
+  assert(pwm[42] == 204 && pwm[43] == 128 && pwm[44] == 0);
+  d.running = false;
+  ledPwm(d, Link::CONNECTED, 82, false, pwm, true);
+  assert(pwm[42] == 0 && pwm[43] == 0);
   printf("testy panelu: OK\n");
   return 0;
 }

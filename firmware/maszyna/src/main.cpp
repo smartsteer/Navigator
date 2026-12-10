@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "ble_panel.h"
+#include "hydr_cfg.h"
 #include "machine.h"
 #include "net_aog.h"
 #include "protocol.h"
@@ -30,7 +31,10 @@ static bool canEnabled = false;
 static uint32_t lastCanRxMs = 0;
 static bool canSeen = false;
 static Command canCmd;
-static BlePanel panel;      // panel przełączników przez BLE (22d)
+static BlePanel panel;
+static Hydraulics hyd;      // tryb „Hydraulika” (23b)
+static bool hydMode = false;
+static uint32_t hydLastRep = 0, hydLastDispMs = 0;      // panel przełączników przez BLE (22d)
 static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
 static String usbLine;       // polecenia tekstowe z USB (WIFI …)
 static int8_t motorTarget = 0, motorNow = 0;  // silnik 15 A, %
@@ -167,7 +171,7 @@ static void handleFrame(FrameParser& p, uint32_t now) {
 
 // Silnik 15 A (DRV8701E): PWM 20 kHz, łagodny rozruch 4 %/10 ms, zmiana kierunku przez 0; zabezpieczenie / AgOpenGPS = stop.
 static void motorStep(uint32_t now) {
-  int target = (machine.failsafe() || net.aogActive(now)) ? 0 : motorTarget;
+  int target = (hydMode || machine.failsafe() || net.aogActive(now)) ? 0 : motorTarget;
   int cur = motorNow;
   if (cur != 0 && (cur > 0) != (target > 0)) target = 0;
   if (cur < target) cur = cur + 4 > target ? target : cur + 4;
@@ -261,7 +265,9 @@ void setup() {
   Serial2.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   Wire.begin(PIN_SDA, PIN_SCL, 400000);
   bt.begin(SS_BT_NAME);
-  panel.begin(SS_BT_NAME);
+  hydMode = hydrLoad(hyd);
+  // nazwa BLE odróżnia płytkę hydrauliki — panel hydrauliki łączy się tylko z nią, panel oprysku nigdy
+  panel.begin(hydMode ? "SmartSteer Hydraulika" : SS_BT_NAME);
   if (digitalRead(PIN_JP_CAN) == HIGH) canBegin();
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
   ledcSetup(0, 20000, 8);
@@ -280,7 +286,7 @@ void loop() {
     if (usbParser.feed(b)) handleFrame(usbParser, now);
     if (b == '\n') {
       usbLine.trim();
-      net.line(usbLine);
+      if (!hydrLine(usbLine, hyd)) net.line(usbLine);
       usbLine = "";
     } else if (b >= 0x20 && b < 0x7F && usbLine.length() < 100) {
       usbLine += (char)b;
@@ -297,8 +303,25 @@ void loop() {
 
   if (now - lastTickMs >= 10) {
     lastTickMs = now;
-    writeOutputs(machine.tick(now));
-    digitalWrite(PIN_LAMP, machine.lights() ? HIGH : LOW);
+    if (hydMode) {
+      // hydraulika: wyjścia tylko z panelu (zabezpieczenie 0,3 s w Hydraulics), Navigator nie steruje zaworami
+      if (panel.relay.lastMs() != hydLastRep) {
+        hydLastRep = panel.relay.lastMs();
+        hyd.report(panel.relay.raw(), hydLastRep);
+      }
+      Drive hd[BRIDGES];
+      hyd.tick(now, hd);
+      writeOutputs(fullBits(hd));
+      if (now - hydLastDispMs >= 100) {
+        hydLastDispMs = now;
+        uint8_t disp[12];
+        hyd.display(disp);
+        panel.relay.display(disp, 12);
+      }
+    } else {
+  writeOutputs(machine.tick(now));
+    }
+    digitalWrite(PIN_LAMP, !hydMode && machine.lights() ? HIGH : LOW);
     motorStep(now);
   }
   adcStep(now);

@@ -71,7 +71,7 @@ static void rgb(uint8_t* out, int led, uint8_t r, uint8_t g, uint8_t b, uint8_t 
   out[3 * led + 2] = (uint8_t)(b * bright / 100);
 }
 
-void ledPwm(const Display& d, Link link, int bat, bool blink, uint8_t out[LED_CHANNELS]) {
+void ledPwm(const Display& d, Link link, int bat, bool blink, uint8_t out[LED_CHANNELS], bool hydraulic) {
   memset(out, 0, LED_CHANNELS);
   uint8_t br = d.brightness;
   if (link == Link::CONNECTED) {
@@ -86,7 +86,8 @@ void ledPwm(const Display& d, Link link, int bat, bool blink, uint8_t out[LED_CH
     if (bat >= 0 && bat < 15) rgb(out, 13, 255, 160, 0, br);
     else if (d.alarm) { if (blink) rgb(out, 13, 255, 0, 0, br); }
     else rgb(out, 13, 0, 255, 0, br);
-    if (d.running) rgb(out, 14, 0, 255, 0, br);
+    if (hydraulic) { if (d.running) rgb(out, 14, 255, 160, 0, br); }
+    else if (d.running) rgb(out, 14, 0, 255, 0, br);
     else rgb(out, 14, 255, 0, 0, br);
   } else if (blink) {
     if (link == Link::PAIRING) rgb(out, 13, 255, 255, 255, 100);

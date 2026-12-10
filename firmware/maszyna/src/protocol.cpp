@@ -125,7 +125,7 @@ void PanelRelay::report(const uint8_t* d, size_t n, uint32_t nowMs) {
 
 void PanelRelay::data(uint32_t nowMs, uint8_t out[PANEL_REPORT_LEN]) const {
   memcpy(out, rep_, PANEL_REPORT_LEN);
-  bool ok = connected_ && nowMs - lastMs_ <= PANEL_LINK_MS;
+  bool ok = connected_ && (int32_t)(nowMs - lastMs_) <= (int32_t)PANEL_LINK_MS;  // raport z BLE może być „z przyszłości” pętli
   if (ok) out[1] |= 0x80;
   else {
     out[1] &= 0x7F;

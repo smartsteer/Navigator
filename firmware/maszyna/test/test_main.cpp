@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "aog.h"
+#include "hydraulics.h"
 #include "machine.h"
 #include "protocol.h"
 #include "sensors.h"
@@ -500,8 +501,73 @@ static void testPanelRelay() {
   CHECK(memcmp(r.displayData(), disp, 12) == 0);
 }
 
+// Tryb „Hydraulika” (23b): aktywacja, ruch tylko przy trzymaniu, blokada dwóch kierunków, 0,3 s bez raportu, 60 s bezczynności
+static void testHydraulics() {
+  Hydraulics h;
+  Drive d[BRIDGES];
+  uint8_t r[8] = {0, 0x20, 0, 0, 0, 0, 100, 0};  // panel hydrauliki, nic nie trzymane
+  h.tick(0, d);
+  CHECK(!h.active());
+  // dźwignia 1 w górę bez aktywacji: nic
+  r[0] = 1;
+  h.report(r, 0);
+  h.tick(10, d);
+  CHECK(d[bridgeOfSection(0)] == Drive::OFF && h.moving() == 0);
+  // HYDR. AKTYWNA przy trzymanej dźwigni: nie włącza
+  r[4] = 1;
+  h.report(r, 20);
+  CHECK(!h.active());
+  r[0] = 0; r[4] = 0;
+  h.report(r, 40);
+  r[4] = 1;
+  h.report(r, 60);  // teraz włącza
+  CHECK(h.active());
+  r[4] = 0;
+  h.report(r, 80);
+  // funkcja 1 w górę = cewka A, funkcja 2 w dół = cewka B, funkcja 3 oba = nic
+  r[0] = 0x05; r[2] = 0x06;
+  h.report(r, 100);
+  h.tick(110, d);
+  CHECK(d[bridgeOfSection(0)] == Drive::A_HIGH && d[bridgeOfSection(1)] == Drive::B_HIGH && d[bridgeOfSection(2)] == Drive::OFF);
+  CHECK(h.moving() == 0x3);
+  uint8_t disp[12];
+  h.display(disp);
+  CHECK(disp[0] == 0x05 && disp[4] == 1 && disp[10] == 0xFF);
+  // puszczenie = zamknięte
+  r[0] = 0; r[2] = 0;
+  h.report(r, 200);
+  h.tick(210, d);
+  CHECK(d[bridgeOfSection(0)] == Drive::OFF && h.active());
+  // brak raportu > 0,3 s: wszystko zamknięte i nieaktywna
+  r[0] = 1;
+  h.report(r, 300);
+  h.tick(310, d);
+  CHECK(d[bridgeOfSection(0)] == Drive::A_HIGH);
+  h.tick(650, d);
+  CHECK(d[bridgeOfSection(0)] == Drive::OFF && !h.active());
+  // ponowna aktywacja, 60 s bez ruchu → sama się wyłącza; przypisanie funkcji do innego mostka
+  r[0] = 0;
+  h.report(r, 700); r[4] = 1; h.report(r, 720); r[4] = 0; h.report(r, 740);
+  CHECK(h.active());
+  for (uint32_t t = 1000; t < 60500; t += 200) h.report(r, t);
+  h.tick(60500, d);  // 59,8 s od aktywacji
+  CHECK(h.active());
+  h.report(r, 61000);
+  h.tick(61010, d);
+  CHECK(!h.active());
+  h.setMap(0, 15);
+  CHECK(h.mapOf(0) == 15);
+  h.setMap(0, 99);
+  CHECK(h.mapOf(0) == -1);
+  // bity płytki pełnej: mostek 15 A_HIGH → IN_A i EN
+  Drive z[BRIDGES] = {};
+  z[15] = Drive::A_HIGH;
+  CHECK(fullBits(z) == ((1ull << 45) | (1ull << 47)));
+}
+
 int main() {
   testProtocol();
+  testHydraulics();
   testPanelRelay();
   testAog();
   testFailsafeAndThreePin();

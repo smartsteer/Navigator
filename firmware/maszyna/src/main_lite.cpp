@@ -11,6 +11,7 @@
 
 #include "config_lite.h"
 #include "ble_panel.h"
+#include "hydr_cfg.h"
 #include "machine.h"
 #include "net_aog.h"
 #include "protocol.h"
@@ -28,7 +29,10 @@ static bool canEnabled = false;
 static uint32_t lastCanRxMs = 0;
 static bool canSeen = false;
 static Command canCmd;
-static BlePanel panel;      // panel przełączników przez BLE (22d)
+static BlePanel panel;
+static Hydraulics hyd;      // tryb „Hydraulika” (23b)
+static bool hydMode = false;
+static uint32_t hydLastRep = 0, hydLastDispMs = 0;      // panel przełączników przez BLE (22d)
 static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
 static String usbLine;       // polecenia tekstowe z USB (WIFI …)
 
@@ -210,7 +214,9 @@ void setup() {
 
   Serial.begin(115200);
   bt.begin(SS_BT_NAME);
-  panel.begin(SS_BT_NAME);
+  hydMode = hydrLoad(hyd);
+  // nazwa BLE odróżnia płytkę hydrauliki — panel hydrauliki łączy się tylko z nią, panel oprysku nigdy
+  panel.begin(hydMode ? "SmartSteer Hydraulika" : SS_BT_NAME);
   if (canJumperOpen) canBegin();
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
   net.begin();
@@ -226,7 +232,7 @@ void loop() {
     if (usbParser.feed(b)) handleFrame(usbParser, now);
     if (b == '\n') {
       usbLine.trim();
-      net.line(usbLine);
+      if (!hydrLine(usbLine, hyd)) net.line(usbLine);
       usbLine = "";
     } else if (b >= 0x20 && b < 0x7F && usbLine.length() < 100) {
       usbLine += (char)b;
@@ -243,8 +249,25 @@ void loop() {
 
   if (now - lastTickMs >= 10) {
     lastTickMs = now;
-    writeOutputs(machine.tickLite(now));
-    digitalWrite(PIN_LAMP, machine.lights() ? HIGH : LOW);
+    if (hydMode) {
+      // hydraulika: wyjścia tylko z panelu (zabezpieczenie 0,3 s w Hydraulics), Navigator nie steruje zaworami
+      if (panel.relay.lastMs() != hydLastRep) {
+        hydLastRep = panel.relay.lastMs();
+        hyd.report(panel.relay.raw(), hydLastRep);
+      }
+      Drive hd[BRIDGES];
+      hyd.tick(now, hd);
+      writeOutputs(liteBits(hd));
+      if (now - hydLastDispMs >= 100) {
+        hydLastDispMs = now;
+        uint8_t disp[12];
+        hyd.display(disp);
+        panel.relay.display(disp, 12);
+      }
+    } else {
+  writeOutputs(machine.tickLite(now));
+    }
+    digitalWrite(PIN_LAMP, !hydMode && machine.lights() ? HIGH : LOW);
   }
   adcStep(now);
   if (now - lastStatusMs >= 100) {
