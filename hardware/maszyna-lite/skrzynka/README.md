@@ -10,7 +10,7 @@ Gotowa skrzynka IP67 z tworzywa + **płyta montażowa do druku 3D** + **szablony
 | `szablon_krotki.stl` | lewa krótka ściana (strona złącz zasilania): M16 ZAS, M20 CZUJ (2 przewody), M16 CAN, M16 USB |
 | `szablon_prawy.stl` | prawa krótka ściana (strona anteny ESP32): M12 membrana odpowietrzająca |
 | `skrzynka.scad` | to samo w OpenSCAD (podgląd, zmienna `czesc`) — **wygenerowany**, wymiary zmieniać w `skrzynka.py` |
-| `podglad.png` | widok z góry płyty i szablonu |
+| `podglad.png`, `render.png` | widok z góry płyty i szablonu; render 3D skrzynki z płytą i płytką |
 
 Po zmianie wymiarów: `pip install manifold3d numpy && python3 skrzynka.py` (sprawdza też odstępy dławików i wysokość).
 
