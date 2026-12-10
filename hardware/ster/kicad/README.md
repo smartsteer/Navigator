@@ -193,3 +193,18 @@ DP83825I (ENET_RX0/RX1/TX0/RX_ER/CRS_DV/REF_CLK_50M/MDC/RST/PWDN), JTAG/SWD/DEBU
 PROGRAM, BOOT_MODE0), LED_PIN5/6/9/11/12, XTALI/XTALO, VDD_SNVS_IN/CAP, NVCC_PLL, USB_VBUS_MCU, silnik (SILNIK_RIGHT,
 MOT_BOCZNIK, LOCK, MOT_PWM_PIN2, MOT_DIR_PIN4, MOT_nFAULT), wejścia (WORK_WE, REMOTE_WE, PRESSURE_A10, A12B/A13B_MCU,
 SDA, SDA_5V, SERIAL2_RX, RADIO_DO_SERIAL3_RX, PWM2_PIN3).
+
+## 15c2b — przesunięcie części i nowa runda (2026-12-10, decyzja właściciela: „przesuń i automat”)
+
+Kulki ENET (A12–E12) są w prawym górnym rogu BGA, a DP83825I stał z lewej — 10 sygnałów RMII szło przez całe BGA.
+Zmiana w `place.py`: **RJ45 z (15; 16,5) na (66,5; 16,5)** (ta sama górna krawędź, 51,5 mm w prawo), **DP83825I tuż przy
+kulkach ENET (60; 27)**, **kwarc 24 MHz pod kulkami XTALI/XTALO (50,5; 36,3)**, otwór H2 z (60; 4,5) na (4,5; 4,5).
+Potem cała ścieżka od nowa: drobne elementy (`place.py`), wyprowadzenie BGA, `dsn_ster.py` → Freerouting `-mp 8`
+(**15 min zamiast 80**) → `ses2pcb.py` → `dotrasuj.py` (jak wyżej) → `--napraw --chron GND,V3V3_STER --max 0` → `sprzatnij.py` ×3
+→ druga runda `dotrasuj.py`.
+
+Wynik: **35 niepołączonych (było 56), 0 naruszeń odstępów** (8 × `hole_clearance` jak dotąd). Ethernet RMII połączony prawie
+cały (zostało ENET_PWDN). Zostało: **GND × ok. 10** (pady przy BGA i pod MOSFET‑ami bez miejsca na przelotkę do In1), V3V3_STER,
+NVCC_PLL, DEBUG_EN, SERIAL5_RX/TX, SCL, RADIO_DO_SERIAL3_RX, ETH_LED_LINK, MOT_CPH, MOT_PRAD_A17, SILNIK_RIGHT, V12_SILNIK
+(silnik — wylewkami `strefy_mocy.py`). Podgląd: `../plytka_sciezki.png`.
+**Uwaga do obudowy:** RJ45 jest teraz w środku górnej krawędzi (obok USB‑C GPS), nie w lewym rogu.

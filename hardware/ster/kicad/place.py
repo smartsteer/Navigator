@@ -53,7 +53,7 @@ def put(ref, x, y, rot=0, spod=False):
 
 # ---------------------------------------------------------------- złącza na krawędziach
 put("J1", 18, H - 13.55, 0)              # AMPSEAL: „PCB Edge” obudowy na y = 13,55 → krawędź dolna
-put(val("HR911105A")[0], 15, 16.5, 180)  # RJ45 front przy krawędzi górnej
+put(val("HR911105A")[0], 66.5, 16.5, 180)  # RJ45 front przy krawędzi górnej, nad prawym górnym rogiem BGA (15c2b: przy pinach ENET)
 put(val("USB-C procesor")[0], 30, 3.1, 180)
 put(val("USB-C GPS")[0], 78, 3.1, 180)
 put(val("SMA")[0], 100, 2.9, 90)          # SMA krawędziowe, wyjście w górę
@@ -64,8 +64,8 @@ put(val("Serial2")[0], 74, 36, 0)
 put(val("MIMXRT1062")[0], 44, 26, 0)
 put(val("W25Q64")[0], 44, 40, 0)
 put(val("PJRC MKL02")[0], 56, 37, 0)
-put(val("DP83825")[0], 22, 26, 0)
-put(val("24 MHz")[0], 54, 20, 0)
+put(val("DP83825")[0], 60, 27, 0)        # 15c2b: tuż przy kulkach ENET (A12–E12, prawy górny róg BGA)
+put(val("24 MHz")[0], 50.5, 36.3, 0)     # 15c2b: pod kulkami XTALI/XTALO (N11/P11)
 put(val("32.768")[0], 54, 31, 0)
 # ---------------------------------------------------------------- GNSS
 put(val("ZED-F9P")[0], 94, 22, 0)
@@ -84,7 +84,7 @@ for r, (x, y) in zip(bk, [(86, 46), (86, 55), (50, 47), (58, 47), (50, 56), (58,
     put(r, x, y, 90)
 put(val("AOD4185")[0], 26, 57, 0)
 holes = sorted([r for r in fp if r.startswith("H")], key=lambda r: int(r[1:]))
-for r, (x, y) in zip(holes, [(4.5, 30), (60, 4.5), (105.5, 75.5), (105.5, 36.5)]):
+for r, (x, y) in zip(holes, [(4.5, 30), (4.5, 4.5), (105.5, 75.5), (105.5, 36.5)]):
     put(r, x, y)
 
 # ---------------------------------------------------------------- drobne elementy
