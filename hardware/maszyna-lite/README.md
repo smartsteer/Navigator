@@ -183,4 +183,4 @@ w docs/MASZYNA.md razem z firmware, z zachowaniem zgodności (0 = jak dziś).
 
 - **16Lb:** schemat (SKiDL → netlista, jak w `hardware/maszyna/kicad`) i PCB 2‑warstwowe, Gerber + BOM/CPL JLCPCB.
 - **16Lc:** firmware w wersji Lite (`env:maszyna-lite`) + bit typu zaworu w protokole i wybór w Navigatorze („2‑pin / 3‑pin / silniczek”).
-- **16Ld:** skrzynka: wybór gotowej obudowy IP67 + płyta montażowa do druku 3D, rozmieszczenie dławików.
+- **16Ld:** skrzynka: wybór gotowej obudowy IP67 + płyta montażowa do druku 3D, rozmieszczenie dławików — zrobione, patrz `skrzynka/README.md` (skrzynka ok. 250 × 200 × 100 mm).
