@@ -473,8 +473,36 @@ static void testAog() {
   CHECK(motorDeciAmps(0.6f) == 100);
 }
 
+// Panel przełączników (22d): przekaźnik BLE ↔ PGN 162/163; wektor z SprayerPanelTest (Navigator)
+static void testPanelRelay() {
+  PanelRelay r;
+  uint8_t f[14];
+  CHECK(!r.everSeen());
+  const uint8_t fromPanel[8] = {0x05, 0x00, 0x00, 0x10, 0x03, 0xFD, 0x52, 0x09};  // panel nie ustawia bitu „połączony”
+  r.report(fromPanel, 8, 1000);
+  CHECK(r.everSeen());
+  CHECK(r.frame(1500, f) == 14);
+  const uint8_t want[14] = {0x80, 0x81, 0x7E, 0xA2, 0x08, 0x05, 0x80, 0x00, 0x10, 0x03, 0xFD, 0x52, 0x09, 0x18};
+  CHECK(memcmp(f, want, 14) == 0);
+  // brak raportów > 1 s: „niepołączony”, dźwignie i START puszczone, przełączniki zostają, bateria zostaje
+  r.frame(2100, f);
+  CHECK(f[6] == 0 && f[5] == 0 && f[8] == 0 && f[9] == 0x02 && f[11] == 0x52);
+  r.report(fromPanel, 8, 3000);
+  r.disconnected();
+  r.frame(3100, f);
+  CHECK((f[6] & 0x80) == 0);
+  // PGN 163 przez CAN w dwóch częściach (A, potem B)
+  const uint8_t disp[12] = {0x39, 0, 0, 0, 0x03, 0x50, 0x96, 0, 0x93, 0, 0x20, 0x40};
+  CHECK(!r.canDisplayPart(CAN_PANEL_DISP_B, disp + 8, 4));  // B bez A — pominięte
+  CHECK(!r.canDisplayPart(CAN_PANEL_DISP_A, disp, 8));
+  CHECK(r.canDisplayPart(CAN_PANEL_DISP_B, disp + 8, 4));
+  CHECK(r.displayFresh() && !r.displayFresh());
+  CHECK(memcmp(r.displayData(), disp, 12) == 0);
+}
+
 int main() {
   testProtocol();
+  testPanelRelay();
   testAog();
   testFailsafeAndThreePin();
   testTwoPin();

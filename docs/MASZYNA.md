@@ -63,6 +63,8 @@ Przepływ [l/min] = 60 000 000 / (czas między impulsami µs × impulsy na litr)
 | 0x383 | Maszyna → Ster | bajty 16–19 PGN 161 (GPS płytki) |
 | 0x302 | Ster → Maszyna | bajt 0 licznik, 1 moc silnika 15 A (int8 %; wysyłana z każdym poleceniem, 0 = stop) |
 | 0x384 | Maszyna → Ster | bajty 20–23 PGN 161 (prąd silnika, prąd lamp, tryb) |
+| 0x385 | Maszyna → Ster | PGN 162 — raport panelu przełączników |
+| 0x386 / 0x387 | Ster → Maszyna | PGN 163 — wyświetlanie panelu, bajty 0–7 / 8–11 |
 | 0x382 | — | rezerwa: zasuwy rozsiewacza |
 
 Płytka Ster składa 0x380 + 0x381 w PGN 161 (bit0 „łączność” = ramki z płytki Maszyna w ostatnich 0,5 s).
@@ -81,6 +83,41 @@ to samo zabezpieczenie co bez Navigatora. Stan PGN 161 bajt 23 bit0 = „steruje
 **Ustawienia czujnika ciśnienia** (typ sygnału, zakres, zero) zostają w Navigatorze: płytka podaje ciśnienie jak dla
 czujnika 0,5–4,5 V / 0–10 bar, a Navigator przelicza je na prawdziwy czujnik (`SprayerConfig.sensorBar`) — dzięki temu
 zmiana czujnika nie wymaga wgrywania niczego do płytki.
+
+## Panel przełączników (etap 22d)
+
+Panel (hardware/panel, firmware/panel) łączy się przez **Bluetooth LE** z płytką Maszyna (usługa
+`8f2a1600-5c1e-4b8a-9d6e-53534d415a00`; cecha raportu `…1601` — zapis 8 bajtów, cecha wyświetlania `…1602` — powiadomienia
+12 bajtów). Płytka przekazuje dalej tą samą drogą co PGN 161 (USB / Bluetooth SPP / CAN przez płytkę Ster).
+Navigator jest jedynym „szefem” stanu — panel zgłasza tylko położenia, Navigator zamienia zmiany na działania.
+
+### PGN 162 (0xA2) — raport panelu, płytka → Navigator, co 100 ms (8 bajtów)
+
+| bajt | znaczenie |
+|---|---|
+| 0–1 | dźwignie w górę teraz (bit0 = sekcja 1 … bit12 = sekcja 13), bit13 panel hydrauliki, **bit15 panel połączony** (ustawia płytka: raport w ostatniej 1 s) |
+| 2–3 | dźwignie w dół teraz |
+| 4 | bit0 START/STOP wciśnięty, bit1 przełącznik AUTO = auto, bit2 przełącznik ŚWIATŁO = wł., bit3 roller wciśnięty |
+| 5 | kroki rollera od startu (int8, przekręca się) |
+| 6 | bateria % (0xFF = nieznana) |
+| 7 | licznik raportów |
+
+Navigator: dźwignia w górę = sekcja AUTO (albo WŁ. w trybie ręcznym), **w dół = wyłączona (zawsze wygrywa)**, START = START/STOP,
+AUTO / ŚWIATŁO = położenie przełącznika, roller = dawka ±1 % na krok, wciśnięcie rollera = dawka zadana. Pierwszy raport po
+połączeniu tylko zapamiętuje położenia (bez fałszywych przełączeń).
+
+### PGN 163 (0xA3) — wyświetlanie, Navigator → płytka → panel, co 0,5 s albo przy zmianie (12 bajtów)
+
+| bajt | znaczenie |
+|---|---|
+| 0–3 | kolory diod sekcji, 2 bity na sekcję: 0 zgaszona, 1 zielona (pryska), 2 żółta (wyłączona przez automat), 3 czerwona (wyłączona / błąd zaworu) |
+| 4 | bit0 oprysk START, bit1 dawka AUTO, bit2 oświetlenie, bit3 alarm |
+| 5 | jasność diod % |
+| 6–7 / 8–9 | dawka zadana / rzeczywista, l/ha |
+| 10 | ciśnienie ×0,1 bar (0xFF = brak) |
+| 11 | zbiornik % (0xFF = brak) |
+
+CAN (przez płytkę Ster): **0x385** Maszyna → Ster = dane PGN 162; **0x386 / 0x387** Ster → Maszyna = bajty 0–7 / 8–11 PGN 163.
 
 ## Bezpieczeństwo
 

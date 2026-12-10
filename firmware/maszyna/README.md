@@ -41,6 +41,12 @@ Ten sam kod logiki (`machine.cpp`, `protocol.cpp`, `sensors.cpp`), osobny `src/m
 - **Prądy**: lampy z IS BTS50015 (AIN2, 0,1 V/A), silnik z SO DRV8701E (AIN3, 60 mV/A) → PGN 161 bajty 20–22 (CAN 0x384).
 - **Czujnik ciśnienia**: ustawienia (sygnał, zakres, zero) są w Navigatorze — płytka bez zmian (patrz docs/MASZYNA.md).
 
+## Panel przełączników (22d)
+
+Obie płytki są serwerem **Bluetooth LE** dla panelu (`ble_panel.h`, obok Bluetooth SPP): raport panelu → PGN 162 do
+Navigatora (USB / SPP, CAN 0x385), PGN 163 z Navigatora (albo CAN 0x386/0x387) → powiadomienie do panelu. Logika
+przekaźnika (`PanelRelay`) w `protocol.cpp`, testy w `test/`.
+
 ## Budowa i wgrywanie
 
 ```

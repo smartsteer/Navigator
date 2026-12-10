@@ -13,6 +13,9 @@ const uint8_t MOST_SOURCE = 0x7E;       // jak płytka Maszyna — Navigator czy
 const uint32_t MOST_CAN_CMD = 0x300, MOST_CAN_VALVE = 0x301, MOST_CAN_MOTOR = 0x302;
 const uint32_t MOST_CAN_FLOW = 0x380, MOST_CAN_STATE = 0x381, MOST_CAN_GPS = 0x383, MOST_CAN_EXTRA = 0x384;
 const int MOST_STATUS_LEN = 24, MOST_FRAME = MOST_STATUS_LEN + 6;
+const uint8_t MOST_PGN_PANEL_REPORT = 0xA2, MOST_PGN_PANEL_DISPLAY = 0xA3;  // panel przełączników (22d)
+const uint32_t MOST_CAN_PANEL_REPORT = 0x385, MOST_CAN_PANEL_A = 0x386, MOST_CAN_PANEL_B = 0x387;
+const int MOST_PANEL_FRAME = 8 + 6;
 const uint32_t MOST_LINK_MS = 500;      // ramki z Maszyny w tym czasie = „łączność”
 const uint32_t MOST_NAV_MS = 2000;      // stan wysyłamy, dopóki Navigator wysyła polecenia
 
@@ -32,9 +35,15 @@ class Most {
   // Pełna ramka PGN 161 (MOST_FRAME = 30 bajtów) do Navigatora. 0 = nic nie wysyłać (Navigator milczy).
   size_t statusFrame(uint32_t nowMs, uint8_t out[MOST_FRAME]);
   bool linkOk(uint32_t nowMs) const;
+  // PGN 163 (dane, 12 bajtów) → 2 ramki CAN 0x386 / 0x387 do płytki Maszyna (dalej BLE do panelu).
+  int panelDisplay(const uint8_t* d, size_t n, CanFrame out[2]);
+  // PGN 162 do Navigatora z ostatniej ramki CAN 0x385 (0 = panel jeszcze nie widziany / Maszyna milczy).
+  size_t panelFrame(uint32_t nowMs, uint8_t out[MOST_PANEL_FRAME]);
 
  private:
   uint8_t st_[MOST_STATUS_LEN];
+  uint8_t panel_[8];
+  bool panelSeen_ = false;
   bool canSeen_ = false, navSeen_ = false;
   uint32_t lastCanMs_ = 0, lastNavMs_ = 0;
 };

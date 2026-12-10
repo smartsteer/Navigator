@@ -52,6 +52,19 @@ class SprayerController(private val files: TextFiles) {
     @Volatile private var rxAtMs = -1_000_000L
     /** Ramka do wysłania przez sieć (płytka Ster) — zabiera ją pętla sieci. */
     var pendingNetFrame: ByteArray? = null
+    /** PGN 163 dla panelu przełączników (sieć, płytka Ster) — wysyłane obok polecenia. */
+    var pendingNetPanelFrame: ByteArray? = null
+
+    // ---- panel przełączników (etap 22d): stan z PGN 162, działania ze zboczy, wyświetlanie PGN 163
+    @Volatile private var rxPanel: eu.smartsteer.navigator.core.sprayer.PanelReport? = null
+    @Volatile private var rxPanelAtMs = -1_000_000L
+    private val panelInput = eu.smartsteer.navigator.core.sprayer.PanelInput(percentPerStep = 1)
+    private var panelLastDisplay: ByteArray? = null
+    private var panelSendCountdown = 0
+    /** Panel widziany choć raz w tej sesji (wtedy pokazujemy „panel niedostępny”). */
+    var panelSeen by mutableStateOf(false); private set
+    var panelOk by mutableStateOf(false); private set
+    var panelBatteryPct by mutableStateOf<Int?>(null); private set
 
     val simulated get() = source == SprayerSource.SIM
     /** Łączność z płytką: odpowiedź w ostatniej sekundzie (symulator — zawsze). */
@@ -181,8 +194,65 @@ class SprayerController(private val files: TextFiles) {
 
     /** Ramka od płytki (USB albo sieć). */
     fun onFrame(f: Frame) {
+        if (f.pgn == eu.smartsteer.navigator.core.sprayer.PanelPgn.REPORT) {
+            eu.smartsteer.navigator.core.sprayer.PanelReport.from(f)?.let { rxPanel = it; rxPanelAtMs = nowMs() }
+            return
+        }
         if (f.pgn != SprayerPgn.STATUS) return
         SprayerStatus.from(f)?.let { rxStatus = it; rxAtMs = nowMs() }
+    }
+
+    /** Zmiany z panelu → te same działania co przyciski na ekranie. */
+    private fun panelStep(dtMs: Int, autoOn: (Int) -> Boolean) {
+        val r = rxPanel
+        val fresh = r != null && r.connected && nowMs() - rxPanelAtMs < eu.smartsteer.navigator.core.sprayer.PanelPgn.TIMEOUT_MS
+        if (r != null && r.connected) panelSeen = true
+        if (fresh != panelOk) panelOk = fresh
+        val bat = if (fresh) r?.batteryPct else null
+        if (bat != panelBatteryPct) panelBatteryPct = bat
+        if (!fresh) { panelInput.reset() } else if (r != null) {
+            for (a in panelInput.process(r)) when (a) {
+                is eu.smartsteer.navigator.core.sprayer.PanelAction.SectionOn -> if (a.index < config.sectionCount) {
+                    val on = if (sectionsAuto) SectionOverride.AUTO else SectionOverride.ON
+                    overrides = overrides.mapIndexed { k, o -> if (k == a.index) on else o }
+                }
+                is eu.smartsteer.navigator.core.sprayer.PanelAction.SectionOff ->
+                    overrides = overrides.mapIndexed { k, o -> if (k == a.index) SectionOverride.OFF else o }
+                eu.smartsteer.navigator.core.sprayer.PanelAction.ToggleRun -> toggleRun()
+                is eu.smartsteer.navigator.core.sprayer.PanelAction.SetAutoRate -> setAuto(a.on)
+                is eu.smartsteer.navigator.core.sprayer.PanelAction.SetLights -> computer.workLights = a.on
+                is eu.smartsteer.navigator.core.sprayer.PanelAction.Rate -> adjustRate(a.percent)
+                eu.smartsteer.navigator.core.sprayer.PanelAction.RateReset -> resetRateAdjust()
+            }
+        }
+        if (simulated || !panelSeen) return
+        // co 0,5 s albo przy zmianie: diody jak na ekranie (zielona pryska, żółta — wyłączona przez automat, czerwona — wyłączona / błąd)
+        val faults = status?.sectionFaults ?: 0
+        val leds = List(SprayerPgn.MAX_SECTIONS) { i ->
+            when {
+                i >= config.sectionCount -> eu.smartsteer.navigator.core.sprayer.PanelLed.OFF
+                overrides[i] == SectionOverride.OFF || faults and (1 shl i) != 0 -> eu.smartsteer.navigator.core.sprayer.PanelLed.RED
+                computer.running && mask and (1 shl i) != 0 -> eu.smartsteer.navigator.core.sprayer.PanelLed.GREEN
+                else -> eu.smartsteer.navigator.core.sprayer.PanelLed.YELLOW
+            }
+        }
+        val cap = config.tankCapacityL
+        val d = eu.smartsteer.navigator.core.sprayer.PanelDisplay(
+            leds = leds, running = computer.running, autoRate = computer.autoRate, lights = computer.workLights,
+            alarm = activeAlarms.isNotEmpty(), brightnessPct = 100,
+            targetLha = computer.targetLha.toInt(), actualLha = computer.actualLha.toInt(),
+            pressureBar = computer.pressureBar,
+            tankPct = if (cap > 0) (computer.tank.liters / cap * 100).toInt() else null,
+        ).toFrame()
+        panelSendCountdown -= dtMs
+        if (panelSendCountdown > 0 && d.contentEquals(panelLastDisplay)) return
+        panelSendCountdown = 500
+        panelLastDisplay = d
+        when (source) {
+            SprayerSource.USB -> link?.write(d)
+            SprayerSource.NET -> pendingNetPanelFrame = d
+            SprayerSource.SIM -> {}
+        }
     }
 
     /** Przełącznik sekcji: AUTO (sekcje z automatu, dotknięcie wyłącza/przywraca) albo RĘCZNIE (dotknięcie wł./wył.). */
@@ -245,6 +315,7 @@ class SprayerController(private val files: TextFiles) {
         sim.groundSpeedKmh = if (gpsSpeedKmh > 0.3) gpsSpeedKmh else config.manualSpeedKmh
         if (field != fieldName) { fieldName = field; fieldUsedL = 0.0 }
         if (source == SprayerSource.USB && link == null && ++reconnectCountdown >= 30) { reconnectCountdown = 0; connectUsb() }
+        panelStep(dtMs, autoOn)
         val n = config.sectionCount
         var m = 0
         for (i in 0 until n) {

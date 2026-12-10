@@ -1582,6 +1582,7 @@ class HardwareController {
                 sendError = withContext(Dispatchers.Default) { l.send(frame) ?: l.send(machine) ?: s64?.let { l.send(it) } ?: rate?.let { l.send(it) } ?: safety?.let { l.send(it) } }
                 if (sendError == null) txCount++
                 sprayer.pendingNetFrame?.let { pf -> sprayer.pendingNetFrame = null; withContext(Dispatchers.Default) { l.send(pf) } }
+                sprayer.pendingNetPanelFrame?.let { pf -> sprayer.pendingNetPanelFrame = null; withContext(Dispatchers.Default) { l.send(pf) } }
                 if (configDirty && now() - configChangedAt > 1.5) {
                     val f252 = session.steerSettingsFrame()
                     val f251 = session.steerConfigFrame()

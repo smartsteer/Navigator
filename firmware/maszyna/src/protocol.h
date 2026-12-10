@@ -11,6 +11,13 @@ namespace ss {
 const uint8_t PGN_COMMAND = 0xA0;  // 160: Navigator -> Maszyna
 const uint8_t PGN_STATUS = 0xA1;   // 161: Maszyna -> Navigator
 const uint8_t SOURCE_MACHINE = 0x7E;
+const uint8_t PGN_PANEL_REPORT = 0xA2;   // 162: panel (BLE) → Navigator
+const uint8_t PGN_PANEL_DISPLAY = 0xA3;  // 163: Navigator → panel (BLE)
+const uint32_t CAN_PANEL_REPORT = 0x385;   // Maszyna → Ster: dane PGN 162 (8 bajtów)
+const uint32_t CAN_PANEL_DISP_A = 0x386;   // Ster → Maszyna: bajty 0–7 PGN 163
+const uint32_t CAN_PANEL_DISP_B = 0x387;   // Ster → Maszyna: bajty 8–11 PGN 163
+const size_t PANEL_REPORT_LEN = 8, PANEL_DISPLAY_LEN = 12;
+const uint32_t PANEL_LINK_MS = 1000;
 const int MAX_SECTIONS = 13;
 const uint32_t FAILSAFE_MS = 500;
 
@@ -75,6 +82,29 @@ void encodeCanState(const Status& s, uint8_t out[8]);  // 0x381
 void encodeCanGps(const Status& s, uint8_t out[4]);    // 0x383: bajty 16–19 PGN 161
 void encodeCanExtra(const Status& s, uint8_t out[4]);  // 0x384: bajty 20–23 PGN 161
 bool decodeCanMotor(const uint8_t* d, uint8_t len, uint8_t& counter, int8_t& pct);
+
+// Panel przełączników (etap 22d): ostatni raport z BLE → PGN 162 z bitem „połączony” (bajt 1 bit7).
+class PanelRelay {
+ public:
+  void report(const uint8_t* d, size_t n, uint32_t nowMs);  // zapis z BLE (8 bajtów)
+  void disconnected() { connected_ = false; }
+  bool everSeen() const { return seen_; }
+  // Dane PGN 162 do Navigatora; bit „połączony” = raport w ostatniej 1 s i połączenie BLE trwa.
+  void data(uint32_t nowMs, uint8_t out[PANEL_REPORT_LEN]) const;
+  size_t frame(uint32_t nowMs, uint8_t out[PANEL_REPORT_LEN + 6]) const;
+  // PGN 163 z Navigatora (albo z CAN w dwóch częściach) → do wysłania panelowi.
+  void display(const uint8_t* d, size_t n);
+  bool canDisplayPart(uint32_t id, const uint8_t* d, uint8_t len);  // true = komplet (A potem B)
+  const uint8_t* displayData() const { return disp_; }
+  bool displayFresh() { bool f = dispNew_; dispNew_ = false; return f; }
+
+ private:
+  uint8_t rep_[PANEL_REPORT_LEN] = {0};
+  uint8_t disp_[PANEL_DISPLAY_LEN] = {0};
+  uint8_t partA_[8] = {0};
+  bool haveA_ = false, dispNew_ = false, seen_ = false, connected_ = false;
+  uint32_t lastMs_ = 0;
+};
 
 // Składanie ramek ze strumienia (USB / Bluetooth): bajt po bajcie.
 class FrameParser {

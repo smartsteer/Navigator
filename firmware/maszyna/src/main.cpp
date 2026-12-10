@@ -11,6 +11,7 @@
 #include <esp_task_wdt.h>
 
 #include "config.h"
+#include "ble_panel.h"
 #include "machine.h"
 #include "net_aog.h"
 #include "protocol.h"
@@ -29,6 +30,7 @@ static bool canEnabled = false;
 static uint32_t lastCanRxMs = 0;
 static bool canSeen = false;
 static Command canCmd;
+static BlePanel panel;      // panel przełączników przez BLE (22d)
 static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
 static String usbLine;       // polecenia tekstowe z USB (WIFI …)
 static int8_t motorTarget = 0, motorNow = 0;  // silnik 15 A, %
@@ -135,6 +137,8 @@ static void canPoll(uint32_t now) {
       net.navigatorCommand(canCmd, now);
       lastCanRxMs = now;
       canSeen = true;
+    } else if (m.identifier == CAN_PANEL_DISP_A || m.identifier == CAN_PANEL_DISP_B) {
+      panel.relay.canDisplayPart(m.identifier, m.data, m.data_length_code);
     } else if (m.identifier == CAN_VALVE) {
       uint8_t counter;
       int16_t ms;
@@ -148,6 +152,10 @@ static void canPoll(uint32_t now) {
 }
 
 static void handleFrame(FrameParser& p, uint32_t now) {
+  if (p.pgn() == PGN_PANEL_DISPLAY) {
+    panel.relay.display(p.data(), p.length());
+    return;
+  }
   if (p.pgn() != PGN_COMMAND) return;
   Command c;
   if (!decodeCommand(p.data(), p.length(), c)) return;
@@ -198,6 +206,12 @@ static void sendStatus(uint32_t now) {
   size_t n = buildStatusFrame(s, f);
   Serial.write(f, n);
   if (bt.hasClient()) bt.write(f, n);
+  if (panel.relay.everSeen()) {
+    uint8_t pf[PANEL_REPORT_LEN + 6];
+    size_t pn = panel.relay.frame(now, pf);
+    Serial.write(pf, pn);
+    if (bt.hasClient()) bt.write(pf, pn);
+  }
   if (canEnabled && canSeen && now - lastCanRxMs < 1000) {
     uint8_t d[8];
     encodeCanFlow(s, d);
@@ -208,6 +222,10 @@ static void sendStatus(uint32_t now) {
     canSend(CAN_GPS, d, 4);
     encodeCanExtra(s, d);
     canSend(CAN_EXTRA, d, 4);
+    if (panel.relay.everSeen()) {
+      panel.relay.data(now, d);
+      canSend(CAN_PANEL_REPORT, d, 8);
+    }
   }
 
   // Diody: zielona = polecenia docierają (miga przy zabezpieczeniu), czerwona = błąd wyjścia / zasilania.
@@ -243,6 +261,7 @@ void setup() {
   Serial2.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   Wire.begin(PIN_SDA, PIN_SCL, 400000);
   bt.begin(SS_BT_NAME);
+  panel.begin(SS_BT_NAME);
   if (digitalRead(PIN_JP_CAN) == HIGH) canBegin();
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
   ledcSetup(0, 20000, 8);
@@ -287,6 +306,7 @@ void loop() {
     lastStatusMs = now;
     sendStatus(now);
   }
+  panel.loop();
   esp_task_wdt_reset();
   delay(1);
 }

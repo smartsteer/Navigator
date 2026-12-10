@@ -1,5 +1,7 @@
 #include "protocol.h"
 
+#include <string.h>
+
 namespace ss {
 
 static void put16(uint8_t* d, uint16_t v) { d[0] = v & 0xFF; d[1] = v >> 8; }
@@ -112,6 +114,55 @@ bool decodeCanMotor(const uint8_t* d, uint8_t len, uint8_t& counter, int8_t& pct
   int m = (int8_t)d[1];
   pct = (int8_t)(m > 100 ? 100 : (m < -100 ? -100 : m));
   return true;
+}
+
+void PanelRelay::report(const uint8_t* d, size_t n, uint32_t nowMs) {
+  if (n < PANEL_REPORT_LEN) return;
+  memcpy(rep_, d, PANEL_REPORT_LEN);
+  seen_ = connected_ = true;
+  lastMs_ = nowMs;
+}
+
+void PanelRelay::data(uint32_t nowMs, uint8_t out[PANEL_REPORT_LEN]) const {
+  memcpy(out, rep_, PANEL_REPORT_LEN);
+  bool ok = connected_ && nowMs - lastMs_ <= PANEL_LINK_MS;
+  if (ok) out[1] |= 0x80;
+  else {
+    out[1] &= 0x7F;
+    out[0] = 0; out[1] &= 0x20;  // bez połączenia: żadna dźwignia „wciśnięta” (zostaje bit panelu hydrauliki)
+    out[2] = out[3] = 0;
+    out[4] &= 0x06;               // zostają położenia przełączników AUTO / ŚWIATŁO
+  }
+}
+
+size_t PanelRelay::frame(uint32_t nowMs, uint8_t out[PANEL_REPORT_LEN + 6]) const {
+  out[0] = 0x80; out[1] = 0x81; out[2] = SOURCE_MACHINE; out[3] = PGN_PANEL_REPORT; out[4] = PANEL_REPORT_LEN;
+  data(nowMs, out + 5);
+  out[PANEL_REPORT_LEN + 5] = crc(out, PANEL_REPORT_LEN + 6);
+  return PANEL_REPORT_LEN + 6;
+}
+
+void PanelRelay::display(const uint8_t* d, size_t n) {
+  if (n < PANEL_DISPLAY_LEN) return;
+  memcpy(disp_, d, PANEL_DISPLAY_LEN);
+  dispNew_ = true;
+}
+
+bool PanelRelay::canDisplayPart(uint32_t id, const uint8_t* d, uint8_t len) {
+  if (id == CAN_PANEL_DISP_A && len >= 8) {
+    memcpy(partA_, d, 8);
+    haveA_ = true;
+    return false;
+  }
+  if (id == CAN_PANEL_DISP_B && len >= 4 && haveA_) {
+    uint8_t full[PANEL_DISPLAY_LEN];
+    memcpy(full, partA_, 8);
+    memcpy(full + 8, d, 4);
+    display(full, PANEL_DISPLAY_LEN);
+    haveA_ = false;
+    return true;
+  }
+  return false;
 }
 
 bool FrameParser::feed(uint8_t b) {

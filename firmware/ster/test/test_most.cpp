@@ -69,6 +69,24 @@ int main() {
   // Navigator zamilkł > 2 s: przestajemy wysyłać (Maszyna i tak zamyka zawory po 0,5 s bez 0x300)
   assert(m.statusFrame(3800, out) == 0);
 
+  // panel przełączników (22d): PGN 163 → CAN 0x386/0x387, CAN 0x385 → PGN 162 (wektor z SprayerPanelTest)
+  Most p;
+  uint8_t pf[14];
+  const uint8_t disp[12] = {0x39, 0, 0, 0, 0x03, 0x50, 0x96, 0, 0x93, 0, 0x20, 0x40};
+  CanFrame pc[2];
+  assert(p.panelDisplay(disp, 11, pc) == 0);
+  assert(p.panelDisplay(disp, 12, pc) == 2);
+  assert(pc[0].id == 0x386 && pc[0].len == 8 && memcmp(pc[0].data, disp, 8) == 0);
+  assert(pc[1].id == 0x387 && pc[1].len == 4 && memcmp(pc[1].data, disp + 8, 4) == 0);
+  assert(p.panelFrame(100, pf) == 0);
+  assert(p.fromNavigator(cmd, 8, 100, f) == 3);
+  const uint8_t rep[8] = {0x05, 0x80, 0x00, 0x10, 0x03, 0xFD, 0x52, 0x09};
+  assert(p.fromCan(0x385, rep, 8, 150));
+  assert(p.panelFrame(200, pf) == 14);
+  const uint8_t want[14] = {0x80, 0x81, 0x7E, 0xA2, 0x08, 0x05, 0x80, 0x00, 0x10, 0x03, 0xFD, 0x52, 0x09, 0x18};
+  assert(memcmp(pf, want, 14) == 0);
+  assert(p.panelFrame(900, pf) == 14 && (pf[6] & 0x80) == 0);  // Maszyna milczy > 0,5 s
+
   // prąd silnika: 0 A → 0; 10 A (186 kroków) ≈ 102 jak ACS712 w AIO; nasycenie 255
   assert(pradJakAcs(0) == 0.0f);
   float a10 = pradJakAcs(186);

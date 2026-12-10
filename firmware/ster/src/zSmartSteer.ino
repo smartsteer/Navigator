@@ -34,6 +34,14 @@ void ssMostZNavigatora(const uint8_t* d, uint8_t n)
     for (int i = 0; i < k; i++) ssCanSend(f[i]);
 }
 
+// Wywoływane z ReceiveUdp() dla PGN 163 (panel przełączników): dane → CAN 0x386 / 0x387.
+void ssMostPanel(const uint8_t* d, uint8_t n)
+{
+    ss::CanFrame f[2];
+    int k = ssMost.panelDisplay(d, n, f);
+    for (int i = 0; i < k; i++) ssCanSend(f[i]);
+}
+
 void ssMostLoop()
 {
     CAN_message_t m;
@@ -47,5 +55,8 @@ void ssMostLoop()
         uint8_t out[ss::MOST_FRAME];
         size_t n = ssMost.statusFrame(millis(), out);
         if (n) SendUdp(out, (uint8_t)n, Eth_ipDestination, portDestination);
+        uint8_t pf[ss::MOST_PANEL_FRAME];
+        size_t pn = ssMost.panelFrame(millis(), pf);
+        if (pn) SendUdp(pf, (uint8_t)pn, Eth_ipDestination, portDestination);
     }
 }

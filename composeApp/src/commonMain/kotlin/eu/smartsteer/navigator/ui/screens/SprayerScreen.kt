@@ -595,6 +595,16 @@ private fun LinkPanel(hw: HardwareController) {
             if (sp.linkOk) "Łączność z płytką: OK" else "Brak odpowiedzi płytki" + (if (sp.linkStatus.isNotEmpty()) " — ${sp.linkStatus}" else ""),
             color = if (sp.linkOk) Ss.Accent else Ss.Danger, fontSize = 14.sp, fontWeight = FontWeight.Bold,
         )
+        // panel przełączników (Bluetooth LE do płytki Maszyna) — parowanie na panelu: START przytrzymany przy włączaniu
+        if (!sp.simulated) Text(
+            when {
+                sp.panelOk -> "Panel przełączników: połączony" + (sp.panelBatteryPct?.let { " · bateria $it %" } ?: "")
+                sp.panelSeen -> "Panel przełączników: niedostępny (wyłączony, poza zasięgiem albo bateria)"
+                else -> "Panel przełączników: brak — parowanie: przytrzymaj START na panelu przy włączaniu"
+            },
+            color = when { sp.panelOk && (sp.panelBatteryPct ?: 100) < 20 -> Ss.Warning; sp.panelOk -> Ss.Accent; sp.panelSeen -> Ss.Danger; else -> Ss.TextMuted },
+            fontSize = 14.sp,
+        )
     }
 }
 

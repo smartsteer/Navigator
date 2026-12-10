@@ -579,6 +579,10 @@ void ReceiveUdp()
             {
                 ssMostZNavigatora(autoSteerUdpData + 5, autoSteerUdpData[4]);
             }
+            else if (autoSteerUdpData[3] == 0xA3)  // SmartSteer: PGN 163 panel przełączników -> CAN2
+            {
+                ssMostPanel(autoSteerUdpData + 5, autoSteerUdpData[4]);
+            }
             else if (autoSteerUdpData[3] == 0xFE && Autosteer_running)  //254
             {
                 gpsSpeed = ((float)(autoSteerUdpData[5] | autoSteerUdpData[6] << 8)) * 0.1;

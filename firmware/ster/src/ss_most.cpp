@@ -46,6 +46,9 @@ bool Most::fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) {
     memcpy(st_ + 16, d, 4);
   } else if (id == MOST_CAN_EXTRA && len >= 4) {
     memcpy(st_ + 20, d, 4);
+  } else if (id == MOST_CAN_PANEL_REPORT && len >= 8) {
+    memcpy(panel_, d, 8);
+    panelSeen_ = true;
   } else {
     return false;
   }
@@ -70,6 +73,33 @@ size_t Most::statusFrame(uint32_t nowMs, uint8_t out[MOST_FRAME]) {
   for (int i = 2; i < MOST_FRAME - 1; i++) sum += out[i];
   out[MOST_FRAME - 1] = (uint8_t)sum;
   return MOST_FRAME;
+}
+
+int Most::panelDisplay(const uint8_t* d, size_t n, CanFrame out[2]) {
+  if (n < 12) return 0;
+  out[0].id = MOST_CAN_PANEL_A;
+  out[0].len = 8;
+  memcpy(out[0].data, d, 8);
+  out[1].id = MOST_CAN_PANEL_B;
+  out[1].len = 4;
+  memset(out[1].data, 0, 8);
+  memcpy(out[1].data, d + 8, 4);
+  return 2;
+}
+
+size_t Most::panelFrame(uint32_t nowMs, uint8_t out[MOST_PANEL_FRAME]) {
+  if (!panelSeen_ || !navSeen_ || nowMs - lastNavMs_ > MOST_NAV_MS) return 0;
+  out[0] = 0x80;
+  out[1] = 0x81;
+  out[2] = MOST_SOURCE;
+  out[3] = MOST_PGN_PANEL_REPORT;
+  out[4] = 8;
+  memcpy(out + 5, panel_, 8);
+  if (!linkOk(nowMs)) out[6] &= 0x7F;  // Maszyna milczy — panel na pewno niedostępny
+  uint32_t sum = 0;
+  for (int i = 2; i < MOST_PANEL_FRAME - 1; i++) sum += out[i];
+  out[MOST_PANEL_FRAME - 1] = (uint8_t)sum;
+  return MOST_PANEL_FRAME;
 }
 
 float pradJakAcs(int adc) {

@@ -72,10 +72,13 @@ jobs:
       - name: Testy mostka płytki Ster (g++)
         working-directory: firmware/ster/test
         run: g++ -std=c++17 -Wall -Wextra -Werror -I ../src ../src/ss_most.cpp test_most.cpp -o test && ./test
+      - name: Testy panelu przełączników (g++)
+        working-directory: firmware/panel/test
+        run: g++ -std=c++17 -Wall -Wextra -Werror -I ../src ../src/panel_core.cpp test_panel.cpp -o test && ./test
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('firmware/maszyna/platformio.ini', 'firmware/ster/platformio.ini') }}
+          key: pio-${{ hashFiles('firmware/maszyna/platformio.ini', 'firmware/ster/platformio.ini', 'firmware/panel/platformio.ini') }}
       - name: Budowa (PlatformIO)
         run: |
           pip install -q platformio
@@ -84,6 +87,8 @@ jobs:
           cp firmware/maszyna/.pio/build/maszyna-lite/firmware.bin dist-fw/maszyna-lite-firmware.bin
           pio run -d firmware/ster -e ster
           cp firmware/ster/.pio/build/ster/firmware.hex dist-fw/ster-firmware.hex
+          pio run -d firmware/panel
+          cp firmware/panel/.pio/build/panel/firmware.bin dist-fw/panel-firmware.bin
       - uses: actions/upload-artifact@v4
         with:
           name: maszyna-firmware
