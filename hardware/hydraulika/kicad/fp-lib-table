@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "smartsteer_panel")(type "KiCad")(uri "${KIPRJMOD}/../../panel/kicad/smartsteer_panel.pretty")(options "")(descr "Panel SmartSteer (wspólna z panelem oprysku)"))
+)
