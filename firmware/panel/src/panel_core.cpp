@@ -18,8 +18,11 @@ void buildReport(const Inputs& in, int8_t rollerSteps, int batteryPct, uint8_t c
   out[1] = (uint8_t)(up >> 8);
   out[2] = (uint8_t)down;
   out[3] = (uint8_t)(down >> 8);
-  out[4] = (in.start ? 1 : 0) | (closed(in.raw, IN_AUTO) ? 2 : 0) | (closed(in.raw, IN_LIGHTS) ? 4 : 0) |
-           (in.rollerPress ? 8 : 0);
+  if (hydraulic)  // panel hydrauliki: przycisk STOP na wejściu AUTO (bit 26) → bit4; nie ma AUTO / ŚWIATŁA / rollera
+    out[4] = (in.start ? 1 : 0) | (closed(in.raw, IN_AUTO) ? 0x10 : 0);
+  else
+    out[4] = (in.start ? 1 : 0) | (closed(in.raw, IN_AUTO) ? 2 : 0) | (closed(in.raw, IN_LIGHTS) ? 4 : 0) |
+             (in.rollerPress ? 8 : 0);
   out[5] = (uint8_t)rollerSteps;
   out[6] = batteryPct < 0 ? 0xFF : (uint8_t)(batteryPct > 100 ? 100 : batteryPct);
   out[7] = counter;

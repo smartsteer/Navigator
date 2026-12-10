@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testy logiki (g++)
         working-directory: firmware/maszyna/test
-        run: g++ -std=c++17 -Wall -Wextra -Werror -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp ../src/hydraulics.cpp test_main.cpp -o test && ./test
+        run: g++ -std=c++17 -Wall -Wextra -Werror -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp ../src/hydraulics.cpp ../src/rc.cpp test_main.cpp -o test && ./test
       - name: Testy mostka płytki Ster (g++)
         working-directory: firmware/ster/test
         run: g++ -std=c++17 -Wall -Wextra -Werror -I ../src ../src/ss_most.cpp test_most.cpp -o test && ./test

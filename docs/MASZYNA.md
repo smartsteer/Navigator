@@ -46,7 +46,7 @@ Regulacja dawki (PID, uczenie zaworu) liczy się w Navigatorze — płytka tylko
 | 19 | fix GPS płytki: 0 brak, 1 GPS, 2 DGPS/SBAS |
 | 20–21 | *(etap 18b, ramka 24 bajty)* prąd silnika 15 A ×0,1 A (0xFFFF = brak pomiaru, np. Lite) |
 | 22 | prąd lamp roboczych ×0,1 A (0xFF = brak pomiaru) |
-| 23 | bit0: sekcjami steruje AgOpenGPS (PGN 239 przez Wi‑Fi) |
+| 23 | bit0: steruje AgOpenGPS przez Wi‑Fi (PGN 239 albo Rate Control) |
 
 Przepływ [l/min] = 60 000 000 / (czas między impulsami µs × impulsy na litr). Impulsy na litr wpisywane w Navigatorze (różne u producentów, np. Arag Wolf 255).
 
@@ -80,6 +80,9 @@ otwarty, gdy włączona jakakolwiek sekcja; typ zaworów, liczba sekcji i czas 2
 **Navigator ma pierwszeństwo**: przez 1 s po jego poleceniu PGN 239 jest ignorowane. Brak PGN 239 przez 0,5 s →
 to samo zabezpieczenie co bez Navigatora. Stan PGN 161 bajt 23 bit0 = „steruje AgOpenGPS”.
 
+**Rate Control (etap 21):** w tej samej sieci płytka jest modułem „ESP Rate” programu Rate Controller (UDP 28888 → 29999,
+`RC ID n` przez USB) — dawka, zawór regulacyjny i sekcje z RC; szczegóły w firmware/maszyna/README.md.
+
 **Ustawienia czujnika ciśnienia** (typ sygnału, zakres, zero) zostają w Navigatorze: płytka podaje ciśnienie jak dla
 czujnika 0,5–4,5 V / 0–10 bar, a Navigator przelicza je na prawdziwy czujnik (`SprayerConfig.sensorBar`) — dzięki temu
 zmiana czujnika nie wymaga wgrywania niczego do płytki.
@@ -97,7 +100,7 @@ Navigator jest jedynym „szefem” stanu — panel zgłasza tylko położenia, 
 |---|---|
 | 0–1 | dźwignie w górę teraz (bit0 = sekcja 1 … bit12 = sekcja 13), bit13 panel hydrauliki, **bit15 panel połączony** (ustawia płytka: raport w ostatniej 1 s) |
 | 2–3 | dźwignie w dół teraz |
-| 4 | bit0 START/STOP wciśnięty, bit1 przełącznik AUTO = auto, bit2 przełącznik ŚWIATŁO = wł., bit3 roller wciśnięty |
+| 4 | bit0 START/STOP wciśnięty (panel hydrauliki: HYDR. AKTYWNA), bit1 przełącznik AUTO = auto, bit2 przełącznik ŚWIATŁO = wł., bit3 roller wciśnięty, bit4 STOP (panel hydrauliki) |
 | 5 | kroki rollera od startu (int8, przekręca się) |
 | 6 | bateria % (0xFF = nieznana) |
 | 7 | licznik raportów |

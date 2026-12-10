@@ -298,8 +298,17 @@ void loop() {
     if (btParser.feed((uint8_t)bt.read())) handleFrame(btParser, now);
   while (Serial2.available()) gps.feed((char)Serial2.read());
   canPoll(now);
-  Command ac;
-  if (net.poll(now, ac)) machine.command(ac, now);
+  {
+    // tryby zgodne z AgOpenGPS przez Wi‑Fi: Rate Control (dawka, zawór regulacyjny, sekcje) albo PGN 239 (sekcje)
+    portENTER_CRITICAL(&flowMux);
+    uint32_t per = flow.periodUs(micros()), cnt = flow.count();
+    portEXIT_CRITICAL(&flowMux);
+    Command ac;
+    if (net.poll(now, ac, per, cnt, pressureCb)) {
+      machine.command(ac, now);
+      if (ac.regPulseMs) machine.regPulse(ac.counter, ac.regPulseMs, now);
+    }
+  }
 
   if (now - lastTickMs >= 10) {
     lastTickMs = now;

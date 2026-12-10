@@ -60,6 +60,17 @@ nazwa BLE „SmartSteer Hydraulika” (panel hydrauliki łączy się tylko z ni�
 - przypisanie dźwignia → mostek: `HYDR f m` (f 1–13, m 0–15, −1 = nieużywana), `HYDR` wypisuje; domyślnie dźwignia k =
   wyjścia sekcji k (kostka A). Logika w `hydraulics.cpp` (testy), ustawienia w `hydr_cfg.h`.
 
+## AgOpenGPS Rate Control (21)
+
+W tej samej sieci Wi‑Fi co tryb AgOpenGPS płytka (pełna i Lite) jest też modułem **„ESP Rate”** programu Rate Controller
+(github.com/SK21/AOG_RC): słucha UDP 28888, wysyła na 29999 (adres rozgłoszeniowy sieci). Numer modułu przez USB: `RC ID n`
+(0–15, domyślnie 0). Obsługiwane: PGN 32500 (dawka, kalibracja przepływomierza, Master/Auto, ręczne PWM), 32501 (sekcje),
+32502 (ustawienia regulatora), raporty 32400 (dawka rzeczywista, ilość, PWM, Hz), 32401 (ciśnienie ×0,1 bar), 32403
+(identyfikacja). Jeden produkt, zawór typu „Standard Valve”: regulator `PIDvalve` przeniesiony z AOG_RC, PWM zamieniane na
+impulsy silnika zaworu regulacyjnego (|PWM|/255 × 100 ms co 100 ms). Pierwszeństwo: Navigator > Rate Control > PGN 239.
+Bez ramki 32500 przez 4 s RC przestaje sterować (jak w module RC), a po kolejnych 0,5 s działa zwykłe zabezpieczenie.
+Logika w `rc.cpp` (testy). Pochodzenie: AOG_RC © SK21 i współtwórcy, GPLv3 (Receive/Send/PID/Rate.ino).
+
 ## Budowa i wgrywanie
 
 ```
@@ -70,7 +81,7 @@ pio run -d firmware/maszyna -e maszyna-lite -t upload # Lite
 
 Gotowy plik `maszyna-firmware.bin` jest w każdej budowie GitHub Actions (Artifacts). Bez PlatformIO: `esptool.py write_flash 0x10000 maszyna-firmware.bin` (bootloader i partycje — pierwsze wgranie przez PlatformIO).
 
-Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp ../src/hydraulics.cpp test_main.cpp -o t && ./t`.
+Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp ../src/hydraulics.cpp ../src/rc.cpp test_main.cpp -o t && ./t`.
 Wektory ramek są wspólne z Navigatorem (`SprayerFirmwareVectorTest.kt`).
 
 ## Próba bez płytki (płytka ESP32 DevKit)

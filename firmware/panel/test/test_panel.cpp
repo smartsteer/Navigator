@@ -19,6 +19,11 @@ int main() {
   assert(memcmp(r, want, 8) == 0);
   buildReport(Inputs(), 0, -1, 0, true, r);
   assert(r[0] == 0 && r[1] == 0x20 && r[4] == 0 && r[6] == 0xFF);
+  Inputs hs;
+  hs.raw &= ~(1u << IN_AUTO) & ~(1u << IN_LIGHTS);
+  hs.start = true;
+  buildReport(hs, 5, 50, 0, true, r);
+  assert(r[4] == 0x11);  // hydraulika: HYDR. AKTYWNA + STOP, bez AUTO / ŚWIATŁA
 
   // roller: pełny cykl A przed B = +1, odwrotnie = −1, przekręcenie int8
   Roller ro;

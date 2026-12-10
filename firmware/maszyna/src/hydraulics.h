@@ -2,7 +2,7 @@
 // Opis: hardware/hydraulika/README.md. Czysty C++ — testy w test/. GPLv3.
 //
 // Panel hydrauliki wysyła ten sam raport co panel oprysku (PGN 162, 8 bajtów, bit13 = panel hydrauliki):
-// dźwignia funkcji f w górę = cewka A, w dół = cewka B; bajt 4 bit0 = przycisk HYDR. AKTYWNA.
+// dźwignia funkcji f w górę = cewka A, w dół = cewka B; bajt 4 bit0 = przycisk HYDR. AKTYWNA, bit4 = STOP.
 // Płytka odsyła dane PGN 163: dioda funkcji zielona, gdy pracuje; „START” (bit0) = hydraulika aktywna.
 #pragma once
 #include <stdint.h>

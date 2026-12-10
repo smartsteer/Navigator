@@ -18,6 +18,7 @@ void Hydraulics::report(const uint8_t r[8], uint32_t nowMs) {
   uint16_t up = (uint16_t)(r[0] | (r[1] << 8)) & 0x1FFF;
   uint16_t down = (uint16_t)(r[2] | (r[3] << 8)) & 0x1FFF;
   bool button = r[4] & 1;
+  if (r[4] & 0x10) active_ = false;  // STOP panelu hydrauliki
   bool levers = (up | down) != 0;
   if (button && !button_) {
     // HYDR. AKTYWNA: włącza tylko, gdy żadna dźwignia nie jest trzymana; ponowne naciśnięcie = STOP

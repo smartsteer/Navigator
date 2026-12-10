@@ -11,7 +11,7 @@ const int LED_CHANNELS = 45;  // 14 diod RGB (13 sekcji + stan) + pierścień ST
 
 // Wejścia z 4 × TCA9534 (0x20…0x23), bit (8 × ekspander + nóżka): 0 = zwarte do masy.
 // Sekcja k (1–13): w górę = bit 2(k−1), w dół = bit 2(k−1)+1; AUTO = 26, ŚWIATŁO = 27.
-const int IN_AUTO = 26, IN_LIGHTS = 27;
+const int IN_AUTO = 26, IN_LIGHTS = 27;  // panel hydrauliki: na wejściu 26 przycisk STOP
 
 struct Inputs {
   uint32_t raw = 0xFFFFFFFF;  // stan nóżek ekspanderów (1 = rozwarte)

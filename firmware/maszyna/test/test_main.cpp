@@ -6,6 +6,7 @@
 
 #include "aog.h"
 #include "hydraulics.h"
+#include "rc.h"
 #include "machine.h"
 #include "protocol.h"
 #include "sensors.h"
@@ -555,6 +556,11 @@ static void testHydraulics() {
   h.report(r, 61000);
   h.tick(61010, d);
   CHECK(!h.active());
+  r[4] = 0; h.report(r, 61100); r[4] = 1; h.report(r, 61120); r[4] = 0; h.report(r, 61140);
+  CHECK(h.active());
+  r[4] = 0x10;
+  h.report(r, 61160);  // STOP
+  CHECK(!h.active());
   h.setMap(0, 15);
   CHECK(h.mapOf(0) == 15);
   h.setMap(0, 99);
@@ -565,8 +571,61 @@ static void testHydraulics() {
   CHECK(fullBits(z) == ((1ull << 45) | (1ull << 47)));
 }
 
+// AgOpenGPS Rate Control (21): ramki 32500/32501/32502, UPM z impulsów, PID zaworu, raporty
+static uint8_t sum8(const uint8_t* d, int n) { uint8_t s = 0; for (int i = 0; i < n; i++) s += d[i]; return s; }
+
+static void testRateControl() {
+  RateControl rc(1);
+  // 32500: moduł 1 / czujnik 0, dawka 20,000 l/min, kalibracja 255,000 imp./l, MasterOn + AutoOn, flaga 0
+  uint8_t a[14] = {244, 126, 0x10, 0x20, 0x4E, 0x00, 0x18, 0xE3, 0x03, 16 | 64, 0, 0, 0, 0};
+  a[13] = sum8(a, 13);
+  CHECK(rc.udp(a, 14, 100) && rc.active(100) && !rc.active(4200));
+  CHECK(rc.targetUpm() > 19.99f && rc.targetUpm() < 20.01f && rc.masterOn() && rc.autoOn());
+  uint8_t bad[14];
+  memcpy(bad, a, 14);
+  bad[2] = 0x20;  // inny moduł
+  bad[13] = sum8(bad, 13);
+  CHECK(!rc.udp(bad, 14, 100));
+  bad[2] = 0x10; bad[13]++;  // zły CRC
+  CHECK(!rc.udp(bad, 14, 100));
+  // 32501: sekcje 1–3
+  uint8_t r[11] = {245, 126, 0x10, 0x07, 0, 0, 0, 0, 0, 255, 0};
+  r[10] = sum8(r, 10);
+  CHECK(rc.udp(r, 11, 110) && rc.relays() == 7);
+  // 32502: Max 100 %, Min 10 %, Kp 50, Ki 0, martwa strefa 1,5 %, brakepoint 20 %, wolno 30 %, PIDtime 50 ms
+  uint8_t c[24] = {246, 126, 0x10, 100, 10, 50, 0, 15, 20, 30, 0, 1, 0, 0, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0};
+  c[23] = sum8(c, 23);
+  CHECK(rc.udp(c, 24, 120));
+  // przepływ 10 l/min przy 255 imp./l → 42,5 Hz → okres 23529 µs; po filtrze UPM zbiega do 10
+  for (uint32_t t = 200, n = 0; t < 1200; t += 100) { n += 4; rc.flow(23529, n, t); }
+  CHECK(rc.upm() > 9.9f && rc.upm() < 10.1f);
+  float pwm = rc.step(1300);
+  CHECK(pwm > 25.0f);  // za mało cieczy → otwieraj (+), co najmniej MinPWM
+  Command base;
+  base.sectionCount = 2; base.threePin = true;
+  Command k = rc.command(base);
+  CHECK(k.sections == 3 && k.mainOpen && k.regPulseMs > 10 && k.regPulseMs <= 100);
+  // przepływ = dawka (w martwej strefie) → zawór stoi
+  for (uint32_t t = 1400, n = 1000; t < 2400; t += 100) { n += 8; rc.flow(11765, n, t); }
+  CHECK(rc.step(2500) == 0.0f);
+  // za dużo → zamykaj (−)
+  for (uint32_t t = 2600, n = 2000; t < 3600; t += 100) { n += 12; rc.flow(7843, n, t); }
+  CHECK(rc.step(3700) < -25.0f);
+  // MasterOff → zero i zawór główny zamknięty
+  a[9] = 64; a[13] = sum8(a, 13);
+  rc.udp(a, 14, 3800);
+  CHECK(rc.step(3900) == 0.0f && !rc.command(base).mainOpen);
+  // raporty: CRC i nagłówki
+  uint8_t o[29];
+  CHECK(rc.report32400(o) == 15 && o[0] == 144 && o[1] == 126 && o[2] == 0x10 && o[11] == 1 && o[14] == sum8(o, 14));
+  CHECK(rc.report32401(312, o) == 12 && o[0] == 145 && o[3] == 31 && o[11] == sum8(o, 11));
+  const uint8_t mac[6] = {1, 2, 3, 4, 5, 6};
+  CHECK(rc.report32403(mac, o) == 29 && o[0] == 147 && o[25] == 4 && o[19] == 1 && o[28] == sum8(o, 28));
+}
+
 int main() {
   testProtocol();
+  testRateControl();
   testHydraulics();
   testPanelRelay();
   testAog();
