@@ -32,11 +32,13 @@ bool decodeCommand(const uint8_t* d, size_t n, Command& c) {
   Command t;
   if (!decodeBase(d, t)) return false;
   t.regPulseMs = (int16_t)(d[6] | (d[7] << 8));
+  int m = n >= 9 ? (int8_t)d[8] : 0;
+  t.motorPct = (int8_t)(m > 100 ? 100 : (m < -100 ? -100 : m));
   c = t;
   return true;
 }
 
-void encodeStatusData(const Status& s, uint8_t d[20]) {
+void encodeStatusData(const Status& s, uint8_t d[STATUS_LEN]) {
   d[0] = s.counter;
   d[1] = (s.linkOk ? 1 : 0) | (s.mainOpen ? 2 : 0) | (s.lights ? 4 : 0) | (s.failsafe ? 8 : 0);
   put32(d + 2, s.pulseCount);
@@ -50,13 +52,18 @@ void encodeStatusData(const Status& s, uint8_t d[20]) {
   put16(d + 16, v < 0 ? 0xFFFF : (uint16_t)(v > 0xFFFE ? 0xFFFE : v));
   d[18] = s.sats;
   d[19] = s.fix;
+  int32_t a = s.motorDeciAmps;
+  put16(d + 20, a < 0 ? 0xFFFF : (uint16_t)(a > 0xFFFE ? 0xFFFE : a));
+  int32_t l = s.lampDeciAmps;
+  d[22] = l < 0 ? 0xFF : (uint8_t)(l > 0xFE ? 0xFE : l);
+  d[23] = s.aogMode ? 1 : 0;
 }
 
-size_t buildStatusFrame(const Status& s, uint8_t out[26]) {
-  out[0] = 0x80; out[1] = 0x81; out[2] = SOURCE_MACHINE; out[3] = PGN_STATUS; out[4] = 20;
+size_t buildStatusFrame(const Status& s, uint8_t out[STATUS_FRAME]) {
+  out[0] = 0x80; out[1] = 0x81; out[2] = SOURCE_MACHINE; out[3] = PGN_STATUS; out[4] = STATUS_LEN;
   encodeStatusData(s, out + 5);
-  out[25] = crc(out, 26);
-  return 26;
+  out[STATUS_FRAME - 1] = crc(out, STATUS_FRAME);
+  return STATUS_FRAME;
 }
 
 bool decodeCanCmd(const uint8_t* d, uint8_t len, Command& c) {
@@ -75,22 +82,36 @@ bool decodeCanValve(const uint8_t* d, uint8_t len, uint8_t& counter, int16_t& pu
 }
 
 void encodeCanFlow(const Status& s, uint8_t out[8]) {
-  uint8_t d[20];
+  uint8_t d[STATUS_LEN];
   encodeStatusData(s, d);
   for (int i = 0; i < 8; i++) out[i] = d[2 + i];
 }
 
 void encodeCanState(const Status& s, uint8_t out[8]) {
-  uint8_t d[20];
+  uint8_t d[STATUS_LEN];
   encodeStatusData(s, d);
   out[0] = d[0]; out[1] = d[1]; out[2] = d[10]; out[3] = d[11];
   out[4] = d[12]; out[5] = d[13]; out[6] = d[14]; out[7] = d[15];
 }
 
 void encodeCanGps(const Status& s, uint8_t out[4]) {
-  uint8_t d[20];
+  uint8_t d[STATUS_LEN];
   encodeStatusData(s, d);
   for (int i = 0; i < 4; i++) out[i] = d[16 + i];
+}
+
+void encodeCanExtra(const Status& s, uint8_t out[4]) {
+  uint8_t d[STATUS_LEN];
+  encodeStatusData(s, d);
+  for (int i = 0; i < 4; i++) out[i] = d[20 + i];
+}
+
+bool decodeCanMotor(const uint8_t* d, uint8_t len, uint8_t& counter, int8_t& pct) {
+  if (len < 2) return false;
+  counter = d[0];
+  int m = (int8_t)d[1];
+  pct = (int8_t)(m > 100 ? 100 : (m < -100 ? -100 : m));
+  return true;
 }
 
 bool FrameParser::feed(uint8_t b) {

@@ -24,10 +24,12 @@ Ramka jak w AgOpenGPS: `0x80 0x81 źródło PGN długość dane CRC`, CRC = mło
 | 4 | liczba sekcji 1–13 (ustawiana w Navigatorze; płytka uniwersalna ma 13 kanałów) |
 | 5 | czas zasilania zaworu 2‑pin po przestawieniu ×100 ms (0 = 3 s); przy silniczku czas maksymalny ruchu (Navigator wysyła 12 s) |
 | 6–7 | impuls zaworu regulacyjnego w ms (int16): + więcej cieczy, − mniej; wykonywany **raz na licznik** |
+| 8 | *(opcjonalnie, ramka 10 bajtów — etap 18b)* silnik 15 A płytki Maszyna: −100…100 % (int8), + = kierunek A; ramka 8‑bajtowa = silnik stoi |
+| 9 | rezerwa (0) |
 
 Regulacja dawki (PID, uczenie zaworu) liczy się w Navigatorze — płytka tylko wykonuje impulsy.
 
-### PGN 161 (0xA1) — stan, maszyna → Navigator, co 100 ms (20 bajtów; starsze 16 bajtów bez GPS płytki też czytane)
+### PGN 161 (0xA1) — stan, maszyna → Navigator, co 100 ms (24 bajty od 18b; starsze 16 / 20 bajtów też czytane)
 
 | bajt | znaczenie |
 |---|---|
@@ -42,6 +44,9 @@ Regulacja dawki (PID, uczenie zaworu) liczy się w Navigatorze — płytka tylko
 | 16–17 | prędkość z modułu GPS na płytce ×0,01 km/h (0xFFFF = brak fixu) — do pracy bez GPS w tablecie |
 | 18 | liczba satelitów GPS płytki |
 | 19 | fix GPS płytki: 0 brak, 1 GPS, 2 DGPS/SBAS |
+| 20–21 | *(etap 18b, ramka 24 bajty)* prąd silnika 15 A ×0,1 A (0xFFFF = brak pomiaru, np. Lite) |
+| 22 | prąd lamp roboczych ×0,1 A (0xFF = brak pomiaru) |
+| 23 | bit0: sekcjami steruje AgOpenGPS (PGN 239 przez Wi‑Fi) |
 
 Przepływ [l/min] = 60 000 000 / (czas między impulsami µs × impulsy na litr). Impulsy na litr wpisywane w Navigatorze (różne u producentów, np. Arag Wolf 255).
 
@@ -56,9 +61,26 @@ Przepływ [l/min] = 60 000 000 / (czas między impulsami µs × impulsy na litr)
 | 0x380 | Maszyna → Ster | bajty 2–9 PGN 161 (impulsy, czas między impulsami) |
 | 0x381 | Maszyna → Ster | bajt 0 licznik, 1 flagi, 2–3 ciśnienie, 4–5 błędy sekcji, 6 błędy, 7 napięcie |
 | 0x383 | Maszyna → Ster | bajty 16–19 PGN 161 (GPS płytki) |
+| 0x302 | Ster → Maszyna | bajt 0 licznik, 1 moc silnika 15 A (int8 %; wysyłana z każdym poleceniem, 0 = stop) |
+| 0x384 | Maszyna → Ster | bajty 20–23 PGN 161 (prąd silnika, prąd lamp, tryb) |
 | 0x382 | — | rezerwa: zasuwy rozsiewacza |
 
 Płytka Ster składa 0x380 + 0x381 w PGN 161 (bit0 „łączność” = ramki z płytki Maszyna w ostatnich 0,5 s).
+
+## Tryb zgodny z AgOpenGPS (etap 18b)
+
+Płytka Maszyna (pełna i Lite) może pracować jako **moduł maszyny AgOpenGPS** przez Wi‑Fi — np. u klienta, który jeździ
+na AgOpenGPS, albo jako zapas. Sieć ustawia się raz przez USB (monitor portu 115200, koniec linii LF):
+`WIFI nazwa_sieci haslo` (`WIFI -` kasuje). Płytka łączy się jako **192.168.5.123**, słucha UDP 8888, odpowiada na 9999:
+hello (PGN 200 → 123) i skan podsieci (PGN 202 → 203). **PGN 239**: sekcje z bajtów 11–12 (sekcja 1 = bit0), zawór główny
+otwarty, gdy włączona jakakolwiek sekcja; typ zaworów, liczba sekcji i czas 2‑pin — ostatnie ustawienia z Navigatora
+(zapamiętane w płytce). Zawór regulacyjny stoi (dawka z AgOpenGPS Rate Control — etap 21), silnik 15 A stoi.
+**Navigator ma pierwszeństwo**: przez 1 s po jego poleceniu PGN 239 jest ignorowane. Brak PGN 239 przez 0,5 s →
+to samo zabezpieczenie co bez Navigatora. Stan PGN 161 bajt 23 bit0 = „steruje AgOpenGPS”.
+
+**Ustawienia czujnika ciśnienia** (typ sygnału, zakres, zero) zostają w Navigatorze: płytka podaje ciśnienie jak dla
+czujnika 0,5–4,5 V / 0–10 bar, a Navigator przelicza je na prawdziwy czujnik (`SprayerConfig.sensorBar`) — dzięki temu
+zmiana czujnika nie wymaga wgrywania niczego do płytki.
 
 ## Bezpieczeństwo
 

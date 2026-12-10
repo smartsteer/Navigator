@@ -16,9 +16,13 @@ const uint32_t FAILSAFE_MS = 500;
 
 const uint32_t CAN_CMD = 0x300;
 const uint32_t CAN_VALVE = 0x301;
+const uint32_t CAN_MOTOR = 0x302;   // Ster → Maszyna: licznik, moc silnika 15 A (int8 %)
 const uint32_t CAN_FLOW = 0x380;
 const uint32_t CAN_STATE = 0x381;
 const uint32_t CAN_GPS = 0x383;
+const uint32_t CAN_EXTRA = 0x384;   // Maszyna → Ster: bajty 20–23 PGN 161 (prąd silnika, prąd lamp, tryb)
+const size_t STATUS_LEN = 24;       // dane PGN 161 (starsze: 16 / 20)
+const size_t STATUS_FRAME = STATUS_LEN + 6;
 
 const uint8_t FAULT_MAIN = 1, FAULT_REG = 2, FAULT_LIGHTS = 4, FAULT_SUPPLY = 8;
 
@@ -32,6 +36,7 @@ struct Command {
   uint8_t sectionCount = 1;   // 1–13
   uint16_t twoPinDriveMs = 3000;
   int16_t regPulseMs = 0;     // + więcej cieczy, − mniej; raz na licznik
+  int8_t motorPct = 0;        // bajt 8 (opcjonalny): silnik 15 A −100…100 %, brak bajtu = 0 (stop)
 };
 
 struct Status {
@@ -49,15 +54,18 @@ struct Status {
   int32_t speedCentiKmh = -1;    // −1 = brak fixu GPS płytki
   uint8_t sats = 0;
   uint8_t fix = 0;
+  int32_t motorDeciAmps = -1;    // prąd silnika 15 A ×0,1 A, −1 = brak pomiaru (Lite)
+  int32_t lampDeciAmps = -1;     // prąd lamp ×0,1 A, −1 = brak pomiaru
+  bool aogMode = false;          // sekcje sterowane z AgOpenGPS (PGN 239 przez Wi‑Fi)
 };
 
 uint8_t crc(const uint8_t* frame, size_t total);
 // Bajty 0–7 PGN 160 → Command. false, gdy za krótkie albo liczba sekcji poza 1–13.
 bool decodeCommand(const uint8_t* d, size_t n, Command& c);
-// 20 bajtów danych PGN 161.
-void encodeStatusData(const Status& s, uint8_t out[20]);
-// Pełna ramka PGN 161 (26 bajtów). Zwraca długość.
-size_t buildStatusFrame(const Status& s, uint8_t out[26]);
+// STATUS_LEN (24) bajtów danych PGN 161.
+void encodeStatusData(const Status& s, uint8_t out[STATUS_LEN]);
+// Pełna ramka PGN 161 (STATUS_FRAME = 30 bajtów). Zwraca długość.
+size_t buildStatusFrame(const Status& s, uint8_t out[STATUS_FRAME]);
 
 // CAN (Ster ↔ Maszyna): 0x300 = bajty 0–5 PGN 160, 0x301 = licznik + impuls zaworu regulacyjnego.
 bool decodeCanCmd(const uint8_t* d, uint8_t len, Command& c);  // ustawia wszystko poza regPulseMs
@@ -65,6 +73,8 @@ bool decodeCanValve(const uint8_t* d, uint8_t len, uint8_t& counter, int16_t& pu
 void encodeCanFlow(const Status& s, uint8_t out[8]);   // 0x380: bajty 2–9 PGN 161
 void encodeCanState(const Status& s, uint8_t out[8]);  // 0x381
 void encodeCanGps(const Status& s, uint8_t out[4]);    // 0x383: bajty 16–19 PGN 161
+void encodeCanExtra(const Status& s, uint8_t out[4]);  // 0x384: bajty 20–23 PGN 161
+bool decodeCanMotor(const uint8_t* d, uint8_t len, uint8_t& counter, int8_t& pct);
 
 // Składanie ramek ze strumienia (USB / Bluetooth): bajt po bajcie.
 class FrameParser {

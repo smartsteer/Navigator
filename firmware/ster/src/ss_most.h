@@ -10,8 +10,9 @@ namespace ss {
 const uint8_t MOST_PGN_COMMAND = 0xA0;  // 160
 const uint8_t MOST_PGN_STATUS = 0xA1;   // 161
 const uint8_t MOST_SOURCE = 0x7E;       // jak płytka Maszyna — Navigator czyta tak samo
-const uint32_t MOST_CAN_CMD = 0x300, MOST_CAN_VALVE = 0x301;
-const uint32_t MOST_CAN_FLOW = 0x380, MOST_CAN_STATE = 0x381, MOST_CAN_GPS = 0x383;
+const uint32_t MOST_CAN_CMD = 0x300, MOST_CAN_VALVE = 0x301, MOST_CAN_MOTOR = 0x302;
+const uint32_t MOST_CAN_FLOW = 0x380, MOST_CAN_STATE = 0x381, MOST_CAN_GPS = 0x383, MOST_CAN_EXTRA = 0x384;
+const int MOST_STATUS_LEN = 24, MOST_FRAME = MOST_STATUS_LEN + 6;
 const uint32_t MOST_LINK_MS = 500;      // ramki z Maszyny w tym czasie = „łączność”
 const uint32_t MOST_NAV_MS = 2000;      // stan wysyłamy, dopóki Navigator wysyła polecenia
 
@@ -24,16 +25,16 @@ struct CanFrame {
 class Most {
  public:
   Most();
-  // Dane PGN 160 (bez nagłówka i CRC). Zwraca liczbę ramek CAN do wysłania (0 albo 2) w out[0..1].
-  int fromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame out[2]);
+  // Dane PGN 160 (bez nagłówka i CRC). Zwraca liczbę ramek CAN do wysłania (0, 2 albo 3 — z bajtem silnika 15 A) w out.
+  int fromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame out[3]);
   // Ramka CAN z płytki Maszyna. true = rozpoznana.
   bool fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs);
-  // Pełna ramka PGN 161 (26 bajtów) do Navigatora. 0 = nic nie wysyłać (Navigator milczy).
-  size_t statusFrame(uint32_t nowMs, uint8_t out[26]);
+  // Pełna ramka PGN 161 (MOST_FRAME = 30 bajtów) do Navigatora. 0 = nic nie wysyłać (Navigator milczy).
+  size_t statusFrame(uint32_t nowMs, uint8_t out[MOST_FRAME]);
   bool linkOk(uint32_t nowMs) const;
 
  private:
-  uint8_t st_[20];
+  uint8_t st_[MOST_STATUS_LEN];
   bool canSeen_ = false, navSeen_ = false;
   uint32_t lastCanMs_ = 0, lastNavMs_ = 0;
 };

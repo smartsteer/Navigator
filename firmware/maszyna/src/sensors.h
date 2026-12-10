@@ -56,4 +56,9 @@ class NmeaSpeed {
   uint32_t nowMs_ = 0;
 };
 
+// Prąd lamp z wyjścia IS BTS50015 (k_ILIS ≈ 22000, R 2,2 kΩ → 0,1 V/A) na AIN2 → ×0,1 A.
+int32_t lampDeciAmps(float ain2Volts);
+// Prąd silnika 15 A z wyjścia SO DRV8701E (bocznik 3 mΩ × 20 = 60 mV/A) na AIN3 → ×0,1 A.
+int32_t motorDeciAmps(float ain3Volts);
+
 }  // namespace ss

@@ -15,25 +15,27 @@ static uint8_t crc(const uint8_t* f, size_t total) {
 
 int main() {
   Most m;
-  uint8_t out[26];
+  uint8_t out[30];
   // bez poleceń z Navigatora nic nie wysyłamy
   assert(m.statusFrame(0, out) == 0);
 
   // PGN 160: licznik 7, zawór główny + 3-pin, sekcje 1 i 3, 5 sekcji, 2 s, impuls -120 ms
   const uint8_t cmd[8] = {7, 0x05, 0x05, 0x00, 5, 20, (uint8_t)(-120 & 0xFF), (uint8_t)((-120 >> 8) & 0xFF)};
-  CanFrame f[2];
+  CanFrame f[3];
   assert(m.fromNavigator(cmd, 7, 0, f) == 0);  // za krótkie
-  assert(m.fromNavigator(cmd, 8, 1000, f) == 2);
+  assert(m.fromNavigator(cmd, 8, 1000, f) == 3);
+  assert(f[2].id == 0x302 && f[2].len == 2 && f[2].data[0] == 7 && f[2].data[1] == 0);  // bez bajtu 8 = silnik stop
   assert(f[0].id == 0x300 && f[0].len == 8 && memcmp(f[0].data, cmd, 6) == 0 && f[0].data[6] == 0);
   assert(f[1].id == 0x301 && f[1].len == 3 && f[1].data[0] == 7);
   assert((int16_t)(f[1].data[1] | (f[1].data[2] << 8)) == -120);
 
   // brak Maszyny: stan wysłany, bit łączności 0, ciśnienie i GPS „brak”
-  assert(m.statusFrame(1050, out) == 26);
-  assert(out[0] == 0x80 && out[1] == 0x81 && out[2] == 0x7E && out[3] == 0xA1 && out[4] == 20);
+  assert(m.statusFrame(1050, out) == 30);
+  assert(out[0] == 0x80 && out[1] == 0x81 && out[2] == 0x7E && out[3] == 0xA1 && out[4] == 24);
+  assert(out[25] == 0xFF && out[26] == 0xFF && out[27] == 0xFF && out[28] == 0);
   assert((out[6] & 1) == 0);
   assert(out[15] == 0xFF && out[16] == 0xFF && out[21] == 0xFF && out[22] == 0xFF);
-  assert(out[25] == crc(out, 26));
+  assert(out[29] == crc(out, 30));
 
   // ramki z Maszyny składane w PGN 161
   const uint8_t flow[8] = {1, 2, 3, 4, 0x10, 0x27, 0, 0};          // impulsy 0x04030201, okres 10000 µs
@@ -42,21 +44,28 @@ int main() {
   assert(m.fromCan(0x380, flow, 8, 1100));
   assert(m.fromCan(0x381, state, 8, 1100));
   assert(m.fromCan(0x383, gps, 4, 1100));
+  const uint8_t extra[4] = {0x7B, 0x00, 0x57, 0x01};                // silnik 12,3 A, lampy 8,7 A, tryb AgOpenGPS
+  assert(m.fromCan(0x384, extra, 4, 1100));
   assert(!m.fromCan(0x123, gps, 4, 1100));
-  assert(m.statusFrame(1150, out) == 26);
+  assert(m.statusFrame(1150, out) == 30);
   const uint8_t* d = out + 5;
   assert(d[0] == 7 && d[1] == (0x0A | 1));
   assert(memcmp(d + 2, flow, 8) == 0);
   assert(d[10] == 0x2C && d[11] == 0x01 && d[12] == 0x04 && d[14] == 0x02 && d[15] == 128);
   assert(d[16] == 0xE8 && d[17] == 0x03 && d[18] == 9 && d[19] == 2);
-  assert(out[25] == crc(out, 26));
+  assert(memcmp(d + 20, extra, 4) == 0);
+  assert(out[29] == crc(out, 30));
 
   // Maszyna zamilkła > 0,5 s: łączność 0 (Navigator pokaże alarm), Navigator dalej wysyła
   uint8_t c2[8];
   memcpy(c2, cmd, 8);
   c2[0] = 8;
-  assert(m.fromNavigator(c2, 8, 1700, f) == 2);
-  assert(m.statusFrame(1700, out) == 26 && (out[6] & 1) == 0 && (out[6] & 0x0A) == 0x0A);
+  uint8_t c9[9];
+  memcpy(c9, cmd, 8);
+  c9[8] = (uint8_t)(-40);
+  assert(m.fromNavigator(c9, 9, 1650, f) == 3 && f[2].data[1] == (uint8_t)(-40));  // silnik 15 A −40 %
+  assert(m.fromNavigator(c2, 8, 1700, f) == 3);
+  assert(m.statusFrame(1700, out) == 30 && (out[6] & 1) == 0 && (out[6] & 0x0A) == 0x0A);
   // Navigator zamilkł > 2 s: przestajemy wysyłać (Maszyna i tak zamyka zawory po 0,5 s bez 0x300)
   assert(m.statusFrame(3800, out) == 0);
 

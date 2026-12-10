@@ -9,9 +9,10 @@ Most::Most() {
   memset(st_, 0, sizeof(st_));
   st_[10] = st_[11] = 0xFF;  // brak czujnika ciśnienia, dopóki Maszyna nie powie inaczej
   st_[16] = st_[17] = 0xFF;  // brak fixu GPS płytki
+  st_[20] = st_[21] = st_[22] = 0xFF;  // brak pomiaru prądu silnika 15 A i lamp
 }
 
-int Most::fromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame out[2]) {
+int Most::fromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame out[3]) {
   if (n < 8) return 0;
   navSeen_ = true;
   lastNavMs_ = nowMs;
@@ -25,7 +26,13 @@ int Most::fromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame out
   out[1].data[0] = d[0];
   out[1].data[1] = d[6];
   out[1].data[2] = d[7];
-  return 2;
+  // silnik 15 A: ramka 0x302 zawsze (brak bajtu 8 = stop), żeby Maszyna zatrzymała silnik po starszym Navigatorze
+  out[2].id = MOST_CAN_MOTOR;
+  out[2].len = 2;
+  memset(out[2].data, 0, 8);
+  out[2].data[0] = d[0];
+  out[2].data[1] = n >= 9 ? d[8] : 0;
+  return 3;
 }
 
 bool Most::fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) {
@@ -37,6 +44,8 @@ bool Most::fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) {
     memcpy(st_ + 10, d + 2, 6);
   } else if (id == MOST_CAN_GPS && len >= 4) {
     memcpy(st_ + 16, d, 4);
+  } else if (id == MOST_CAN_EXTRA && len >= 4) {
+    memcpy(st_ + 20, d, 4);
   } else {
     return false;
   }
@@ -47,20 +56,20 @@ bool Most::fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) {
 
 bool Most::linkOk(uint32_t nowMs) const { return canSeen_ && nowMs - lastCanMs_ <= MOST_LINK_MS; }
 
-size_t Most::statusFrame(uint32_t nowMs, uint8_t out[26]) {
+size_t Most::statusFrame(uint32_t nowMs, uint8_t out[MOST_FRAME]) {
   if (!navSeen_ || nowMs - lastNavMs_ > MOST_NAV_MS) return 0;
   out[0] = 0x80;
   out[1] = 0x81;
   out[2] = MOST_SOURCE;
   out[3] = MOST_PGN_STATUS;
-  out[4] = 20;
-  memcpy(out + 5, st_, 20);
+  out[4] = MOST_STATUS_LEN;
+  memcpy(out + 5, st_, MOST_STATUS_LEN);
   if (linkOk(nowMs)) out[6] |= 1;
   else out[6] &= (uint8_t)~1u;
   uint32_t sum = 0;
-  for (int i = 2; i < 25; i++) sum += out[i];
-  out[25] = (uint8_t)sum;
-  return 26;
+  for (int i = 2; i < MOST_FRAME - 1; i++) sum += out[i];
+  out[MOST_FRAME - 1] = (uint8_t)sum;
+  return MOST_FRAME;
 }
 
 float pradJakAcs(int adc) {

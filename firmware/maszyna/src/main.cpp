@@ -1,4 +1,4 @@
-// Firmware płytki Maszyna SmartSteer (ESP32-WROOM-32E) — etap 18a.
+// Firmware płytki Maszyna SmartSteer (ESP32-WROOM-32E) — etap 18a + 18b (AgOpenGPS przez Wi‑Fi, silnik 15 A, prądy).
 // Polecenia PGN 160 z Navigatora przez USB-C (CH340C) albo Bluetooth SPP, albo CAN 0x300/0x301 z płytki Ster;
 // stan PGN 161 co 100 ms tą samą drogą (CAN: 0x380/0x381/0x383). Protokół: docs/MASZYNA.md.
 // Logika (zawory, zabezpieczenie, odczyty) w machine.cpp / sensors.cpp — testowana na komputerze (test/).
@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "machine.h"
+#include "net_aog.h"
 #include "protocol.h"
 #include "sensors.h"
 
@@ -28,6 +29,10 @@ static bool canEnabled = false;
 static uint32_t lastCanRxMs = 0;
 static bool canSeen = false;
 static Command canCmd;
+static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
+static String usbLine;       // polecenia tekstowe z USB (WIFI …)
+static int8_t motorTarget = 0, motorNow = 0;  // silnik 15 A, %
+static int32_t lampDa = -1, motorDa = -1;     // prądy ×0,1 A z ADS1115
 
 static uint8_t nFault = 0xFF;
 static int32_t pressureCb = -1;
@@ -60,7 +65,7 @@ static void writeOutputs(uint64_t bits) {
   digitalWrite(PIN_RCLK, LOW);
 }
 
-// ADS1115: pomiar pojedynczy, ±4,096 V, 128 próbek/s; kanały AIN0 (ciśnienie) i AIN1 (zasilanie) na zmianę.
+// ADS1115: pomiar pojedynczy, ±4,096 V, 128 próbek/s; kanały AIN0–AIN3 po kolei (każdy co 200 ms).
 static bool adsWrite(uint8_t reg, uint16_t v) {
   Wire.beginTransmission(ADS1115_ADDR);
   Wire.write(reg);
@@ -87,11 +92,14 @@ static void adcStep(uint32_t now) {
     if (adcOk) {
       float volts = raw * 4.096f / 32768.0f;
       if (adcChannel == 0) pressureCb = pressureCentiBar(volts, PRESSURE_INPUT, PRESSURE_RANGE_BAR);
-      else supplyDv = supplyDeciVolts(volts);
+      else if (adcChannel == 1) supplyDv = supplyDeciVolts(volts);
+      else if (adcChannel == 2) lampDa = lampDeciAmps(volts);
+      else motorDa = motorDeciAmps(volts);
     } else {
       pressureCb = -1;
+      lampDa = motorDa = -1;
     }
-    adcChannel ^= 1;
+    adcChannel = (adcChannel + 1) & 3;  // AIN0 ciśnienie, AIN1 zasilanie, AIN2 prąd lamp, AIN3 prąd silnika
   }
   uint16_t cfg = 0x8000 | ((4 + adcChannel) << 12) | (1 << 9) | (1 << 8) | (4 << 5) | 3;
   adcPending = adsWrite(0x01, cfg);
@@ -124,12 +132,17 @@ static void canPoll(uint32_t now) {
     if (m.extd || m.rtr) continue;
     if (m.identifier == CAN_CMD && decodeCanCmd(m.data, m.data_length_code, canCmd)) {
       machine.command(canCmd, now);
+      net.navigatorCommand(canCmd, now);
       lastCanRxMs = now;
       canSeen = true;
     } else if (m.identifier == CAN_VALVE) {
       uint8_t counter;
       int16_t ms;
       if (decodeCanValve(m.data, m.data_length_code, counter, ms)) machine.regPulse(counter, ms, now);
+    } else if (m.identifier == CAN_MOTOR) {
+      uint8_t counter;
+      int8_t pct;
+      if (decodeCanMotor(m.data, m.data_length_code, counter, pct)) motorTarget = pct;
     }
   }
 }
@@ -140,6 +153,20 @@ static void handleFrame(FrameParser& p, uint32_t now) {
   if (!decodeCommand(p.data(), p.length(), c)) return;
   machine.command(c, now);
   machine.regPulse(c.counter, c.regPulseMs, now);
+  net.navigatorCommand(c, now);
+  motorTarget = c.motorPct;
+}
+
+// Silnik 15 A (DRV8701E): PWM 20 kHz, łagodny rozruch 4 %/10 ms, zmiana kierunku przez 0; zabezpieczenie / AgOpenGPS = stop.
+static void motorStep(uint32_t now) {
+  int target = (machine.failsafe() || net.aogActive(now)) ? 0 : motorTarget;
+  int cur = motorNow;
+  if (cur != 0 && (cur > 0) != (target > 0)) target = 0;
+  if (cur < target) cur = cur + 4 > target ? target : cur + 4;
+  else if (cur > target) cur = cur - 4 < target ? target : cur - 4;
+  motorNow = (int8_t)cur;
+  digitalWrite(PIN_MOT_DIR, cur > 0 ? HIGH : LOW);
+  ledcWrite(0, (uint32_t)(abs(cur) * 255 / 100));  // 0 = hamowanie (EN = 0)
 }
 
 static void sendStatus(uint32_t now) {
@@ -163,8 +190,11 @@ static void sendStatus(uint32_t now) {
   s.speedCentiKmh = gps.speedCentiKmh();
   s.sats = gps.sats();
   s.fix = gps.fix();
+  s.motorDeciAmps = motorDa;
+  s.lampDeciAmps = lampDa;
+  s.aogMode = net.aogActive(now);
 
-  uint8_t f[26];
+  uint8_t f[STATUS_FRAME];
   size_t n = buildStatusFrame(s, f);
   Serial.write(f, n);
   if (bt.hasClient()) bt.write(f, n);
@@ -176,6 +206,8 @@ static void sendStatus(uint32_t now) {
     canSend(CAN_STATE, d, 8);
     encodeCanGps(s, d);
     canSend(CAN_GPS, d, 4);
+    encodeCanExtra(s, d);
+    canSend(CAN_EXTRA, d, 4);
   }
 
   // Diody: zielona = polecenia docierają (miga przy zabezpieczeniu), czerwona = błąd wyjścia / zasilania.
@@ -213,6 +245,10 @@ void setup() {
   bt.begin(SS_BT_NAME);
   if (digitalRead(PIN_JP_CAN) == HIGH) canBegin();
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
+  ledcSetup(0, 20000, 8);
+  ledcAttachPin(PIN_MOT_PWM, 0);
+  ledcWrite(0, 0);
+  net.begin();
 
   esp_task_wdt_init(2, true);  // zawieszenie > 2 s → reset (po resecie mostki uśpione)
   esp_task_wdt_add(NULL);
@@ -220,17 +256,31 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  while (Serial.available())
-    if (usbParser.feed((uint8_t)Serial.read())) handleFrame(usbParser, now);
+  while (Serial.available()) {
+    uint8_t b = (uint8_t)Serial.read();
+    if (usbParser.feed(b)) handleFrame(usbParser, now);
+    if (b == '\n') {
+      usbLine.trim();
+      net.line(usbLine);
+      usbLine = "";
+    } else if (b >= 0x20 && b < 0x7F && usbLine.length() < 100) {
+      usbLine += (char)b;
+    } else if (b != '\r') {
+      usbLine = "";
+    }
+  }
   while (bt.available())
     if (btParser.feed((uint8_t)bt.read())) handleFrame(btParser, now);
   while (Serial2.available()) gps.feed((char)Serial2.read());
   canPoll(now);
+  Command ac;
+  if (net.poll(now, ac)) machine.command(ac, now);
 
   if (now - lastTickMs >= 10) {
     lastTickMs = now;
     writeOutputs(machine.tick(now));
     digitalWrite(PIN_LAMP, machine.lights() ? HIGH : LOW);
+    motorStep(now);
   }
   adcStep(now);
   if (now - lastStatusMs >= 100) {

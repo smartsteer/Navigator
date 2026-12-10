@@ -2,7 +2,7 @@
 #pragma once
 #include "sensors.h"
 
-#define SS_FW_VERSION "0.1 (etap 18a)"
+#define SS_FW_VERSION "0.2 (etap 18b)"
 #define SS_BT_NAME "SmartSteer Maszyna"
 
 // SPI do łańcucha 6 × 74HC595 (wyjścia mostków) i 74HC165 (nFAULT)

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "aog.h"
 #include "machine.h"
 #include "protocol.h"
 #include "sensors.h"
@@ -56,21 +57,44 @@ static void testProtocol() {
   s.counter = 9; s.mainOpen = true; s.pulseCount = 0x01020304; s.pulsePeriodUs = 23529;
   s.pressureCentiBar = 312; s.sectionFaults = 0x0102; s.faults = FAULT_REG; s.supplyDeciVolts = 138;
   s.speedCentiKmh = 815; s.sats = 11; s.fix = 2;
-  uint8_t f[26];
-  CHECK(buildStatusFrame(s, f) == 26);
-  const uint8_t want[26] = {0x80, 0x81, 0x7E, 0xA1, 0x14, 0x09, 0x03, 0x04, 0x03, 0x02, 0x01, 0xE9, 0x5B, 0x00, 0x00,
-                            0x38, 0x01, 0x02, 0x01, 0x02, 0x8A, 0x2F, 0x03, 0x0B, 0x02, 0x00};
-  uint8_t w[26];
-  memcpy(w, want, 26);
-  w[25] = crc(w, 26);
-  CHECK(memcmp(f, w, 26) == 0);
+  s.motorDeciAmps = 123; s.lampDeciAmps = 87; s.aogMode = true;
+  uint8_t f[30];
+  CHECK(buildStatusFrame(s, f) == 30);
+  // ten sam wektor co SprayerFirmwareVectorTest.statusFrame24FromFirmwareParses (Navigator)
+  const uint8_t want[30] = {0x80, 0x81, 0x7E, 0xA1, 0x18, 0x09, 0x03, 0x04, 0x03, 0x02, 0x01, 0xE9, 0x5B, 0x00, 0x00,
+                            0x38, 0x01, 0x02, 0x01, 0x02, 0x8A, 0x2F, 0x03, 0x0B, 0x02, 0x7B, 0x00, 0x57, 0x01, 0x00};
+  uint8_t w[30];
+  memcpy(w, want, 30);
+  w[29] = crc(w, 30);
+  CHECK(memcmp(f, w, 30) == 0);
   printf("ramka PGN 161:");
-  for (int i = 0; i < 26; i++) printf(" %02X", f[i]);
+  for (int i = 0; i < 30; i++) printf(" %02X", f[i]);
   printf("\n");
   Status none;
-  uint8_t d[20];
+  uint8_t d[STATUS_LEN];
   encodeStatusData(none, d);
   CHECK(d[10] == 0xFF && d[11] == 0xFF && d[16] == 0xFF && d[17] == 0xFF);
+  CHECK(d[20] == 0xFF && d[21] == 0xFF && d[22] == 0xFF && d[23] == 0);
+  uint8_t x4[4];
+  encodeCanExtra(s, x4);
+  CHECK(x4[0] == 0x7B && x4[1] == 0 && x4[2] == 0x57 && x4[3] == 1);
+
+  // wektor z Navigatora: SprayerCommand(7, mainOpen, sekcja 1 z 1, motorPct = −60) — SprayerFirmwareVectorTest
+  const uint8_t MOTOR_FRAME[] = {0x80, 0x81, 0x7F, 0xA0, 0x0A, 0x07, 0x05, 0x01, 0x00, 0x01, 0x1E, 0x00, 0x00, 0xC4, 0x00, 0x19};
+  FrameParser pm;
+  int gm = 0;
+  for (uint8_t b : MOTOR_FRAME) gm += pm.feed(b);
+  CHECK(gm == 1 && decodeCommand(pm.data(), pm.length(), c) && c.motorPct == -60 && c.mainOpen && c.sections == 1);
+  // PGN 160 z bajtem silnika 15 A (10 bajtów) i bez (8 bajtów = stop)
+  uint8_t m10[10] = {1, 1, 1, 0, 1, 0, 0, 0, (uint8_t)(-60), 0};
+  CHECK(decodeCommand(m10, 10, c) && c.motorPct == -60);
+  m10[8] = 120;
+  CHECK(decodeCommand(m10, 10, c) && c.motorPct == 100);
+  CHECK(decodeCommand(m10, 8, c) && c.motorPct == 0);
+  uint8_t cm[2] = {4, (uint8_t)(-30)};
+  int8_t pct;
+  uint8_t cc;
+  CHECK(decodeCanMotor(cm, 2, cc, pct) && cc == 4 && pct == -30);
 
   // CAN: 0x300 + 0x301 dają to samo co PGN 160
   Command k;
@@ -410,8 +434,48 @@ static void testLiteTwoPinCurrentEnd() {
   CHECK(endAt && endAt - start >= 900 && endAt - start <= 1000);
 }
 
+// Tryb AgOpenGPS (18b): PGN 239 → sekcje, hello, skan, pierwszeństwo czasu
+static void testAog() {
+  AogMachine a;
+  const uint8_t ip[4] = {192, 168, 5, 123}, src[4] = {192, 168, 5, 10};
+  uint8_t r[16];
+  CHECK(!a.active(0));
+  // PGN 239: prędkość 8,5 km/h, sekcje 1, 2, 10 (relayLo 0x03, relayHi 0x02)
+  uint8_t m[14] = {0x80, 0x81, 0x7F, 239, 8, 0, 85, 0, 0, 0, 0, 0x03, 0x02, 0};
+  m[13] = crc(m, 14);
+  CHECK(a.udp(m, 14, 1000, ip, src, r) == 0);
+  CHECK(a.active(1500) && !a.active(2100));
+  CHECK(a.relays() == 0x0203 && a.speedKmh() > 8.49f && a.speedKmh() < 8.51f);
+  Command base;
+  base.sectionCount = 5; base.threePin = false; base.twoPinDriveMs = 2000; base.lights = true; base.regPulseMs = 50;
+  Command c = a.command(base);
+  CHECK(c.sections == 0x03 && c.mainOpen && c.sectionCount == 5);  // sekcja 10 poza liczbą sekcji
+  CHECK(!c.threePin && c.twoPinDriveMs == 2000 && c.lights && c.regPulseMs == 0 && c.counter == 1);
+  m[11] = 0; m[12] = 0;
+  a.udp(m, 14, 1100, ip, src, r);
+  c = a.command(base);
+  CHECK(c.sections == 0 && !c.mainOpen && c.counter == 2);
+  // hello z AgIO → hello modułu maszyny (PGN 123)
+  uint8_t h[9] = {0x80, 0x81, 0x7F, 200, 3, 56, 0, 0, 0};
+  CHECK(a.udp(h, 9, 1200, ip, src, r) == 11);
+  CHECK(r[2] == 123 && r[3] == 123 && r[4] == 5 && r[10] == crc(r, 11));
+  // skan podsieci → adres płytki i nadawcy
+  uint8_t sc[8] = {0x80, 0x81, 0x7F, 202, 3, 202, 202, 0};
+  CHECK(a.udp(sc, 8, 1200, ip, src, r) == 13);
+  CHECK(r[3] == 203 && r[5] == 192 && r[8] == 123 && r[11] == 5 && r[12] == crc(r, 13));
+  // obce źródło i śmieci ignorowane
+  uint8_t other[14];
+  memcpy(other, m, 14);
+  other[2] = 0x7E;
+  CHECK(a.udp(other, 14, 1300, ip, src, r) == 0 && a.counter() == 2);
+  // prądy: lampy 0,1 V/A, silnik 60 mV/A
+  CHECK(lampDeciAmps(1.5f) == 150 && lampDeciAmps(-0.1f) == 0);
+  CHECK(motorDeciAmps(0.6f) == 100);
+}
+
 int main() {
   testProtocol();
+  testAog();
   testFailsafeAndThreePin();
   testTwoPin();
   testRegValve();

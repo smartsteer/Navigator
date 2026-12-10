@@ -29,7 +29,7 @@ static void ssCanSend(const ss::CanFrame& f)
 // Wywoływane z ReceiveUdp() dla PGN 160: d = dane, n = długość z ramki.
 void ssMostZNavigatora(const uint8_t* d, uint8_t n)
 {
-    ss::CanFrame f[2];
+    ss::CanFrame f[3];
     int k = ssMost.fromNavigator(d, n, millis(), f);
     for (int i = 0; i < k; i++) ssCanSend(f[i]);
 }
@@ -44,7 +44,7 @@ void ssMostLoop()
     if (ssStatusTimer >= 100)
     {
         ssStatusTimer = 0;
-        uint8_t out[26];
+        uint8_t out[ss::MOST_FRAME];
         size_t n = ssMost.statusFrame(millis(), out);
         if (n) SendUdp(out, (uint8_t)n, Eth_ipDestination, portDestination);
     }

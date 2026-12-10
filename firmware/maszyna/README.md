@@ -1,4 +1,4 @@
-# Firmware płytki Maszyna (ESP32) — etap 18a + wersja Lite (16Lc)
+# Firmware płytki Maszyna (ESP32) — etapy 18a, 18b + wersja Lite (16Lc)
 
 Płytka: [hardware/maszyna](../../hardware/maszyna) (piny z `kicad/maszyna.py`). Protokół: [docs/MASZYNA.md](../../docs/MASZYNA.md). Licencja GPLv3.
 
@@ -31,9 +31,15 @@ Ten sam kod logiki (`machine.cpp`, `protocol.cpp`, `sensors.cpp`), osobny `src/m
 - Ciśnienie (GPIO36) i zasilanie (GPIO39, dzielnik 100k/15k) z ADC1 ESP32 z kalibracją eFuse; brak GPS (prędkość w PGN 161 = brak).
 - **Ryzyko do sprawdzenia:** ESP32 przy 0 dB słabo mierzy poniżej ~50–100 mV (≈ 0,3–0,7 A na boczniku). Próg „płynie” 100 mA może nie zadziałać przy bardzo słabych zaworach — wtedy ruch kończy się po czasie (jak dotąd), a przerwa może być zgłaszana fałszywie. Rozwiązanie sprzętowe: wzmacniacz ×10 przed multiplekserem (lista elektronika, pkt 5).
 
-## Jeszcze nie (18b)
+## Etap 18b
 
-Tryb zgodny z AgOpenGPS (PGN 239 z AgIO przez Wi‑Fi), silnik 15 A (PWM, kierunek, prąd — dopisać do PGN 160/161), ustawienia czujnika ciśnienia z Navigatora, prąd lamp (IS BTS50015).
+- **Tryb AgOpenGPS przez Wi‑Fi** (obie płytki): `WIFI nazwa haslo` przez USB, potem płytka = moduł maszyny 192.168.5.123
+  (PGN 239 → sekcje, hello, skan). Navigator ma pierwszeństwo. Opis: [docs/MASZYNA.md](../../docs/MASZYNA.md#tryb-zgodny-z-agopengps-etap-18b).
+  Logika w `aog.cpp` (testy), Wi‑Fi/UDP w `net_aog.h`. Na podstawie AgOpenGPS Machine_UDP_v5 (GPLv3).
+- **Silnik 15 A** (pełna płytka): PGN 160 bajt 8 (−100…100 %) / CAN 0x302, PWM 20 kHz na EN DRV8701E, kierunek PH,
+  łagodny rozruch 4 %/10 ms, zmiana kierunku przez 0, stop przy zabezpieczeniu i w trybie AgOpenGPS.
+- **Prądy**: lampy z IS BTS50015 (AIN2, 0,1 V/A), silnik z SO DRV8701E (AIN3, 60 mV/A) → PGN 161 bajty 20–22 (CAN 0x384).
+- **Czujnik ciśnienia**: ustawienia (sygnał, zakres, zero) są w Navigatorze — płytka bez zmian (patrz docs/MASZYNA.md).
 
 ## Budowa i wgrywanie
 
@@ -45,7 +51,7 @@ pio run -d firmware/maszyna -e maszyna-lite -t upload # Lite
 
 Gotowy plik `maszyna-firmware.bin` jest w każdej budowie GitHub Actions (Artifacts). Bez PlatformIO: `esptool.py write_flash 0x10000 maszyna-firmware.bin` (bootloader i partycje — pierwsze wgranie przez PlatformIO).
 
-Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp test_main.cpp -o t && ./t`.
+Testy logiki na komputerze: `cd test && g++ -std=c++17 -I ../src ../src/protocol.cpp ../src/machine.cpp ../src/sensors.cpp ../src/aog.cpp test_main.cpp -o t && ./t`.
 Wektory ramek są wspólne z Navigatorem (`SprayerFirmwareVectorTest.kt`).
 
 ## Próba bez płytki (płytka ESP32 DevKit)

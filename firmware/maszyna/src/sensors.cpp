@@ -135,4 +135,14 @@ void NmeaSpeed::sentence() {
   }
 }
 
+int32_t lampDeciAmps(float v) {
+  if (v < 0) v = 0;
+  return (int32_t)(v / 0.1f * 10.0f + 0.5f);
+}
+
+int32_t motorDeciAmps(float v) {
+  if (v < 0) v = 0;
+  return (int32_t)(v / 0.06f * 10.0f + 0.5f);
+}
+
 }  // namespace ss

@@ -47,6 +47,8 @@ enum class ValveType { ARAG_2PIN, ARAG_3PIN, MOTOR }
  * [5] czas zasilania zaworu 2‑pin po przestawieniu, ×100 ms (0 = domyślnie 3 s); przy silniczku = czas maksymalny ruchu
  * [6..7] impuls zaworu regulacyjnego w ms, ze znakiem: + otwiera (więcej cieczy), − zamyka.
  *        Wykonywany raz dla danego licznika (powtórzona ramka nie dubluje impulsu).
+ * [8] (opcjonalnie, ramka 10 bajtów) silnik 15 A płytki Maszyna: −100…100 %, [9] rezerwa.
+ *     Ramka 8‑bajtowa = silnik stoi (tak samo czytają ją starsze płytki).
  */
 data class SprayerCommand(
     val counter: Int,
@@ -57,13 +59,15 @@ data class SprayerCommand(
     val workLights: Boolean = false,
     val twoPinDriveMs: Int = 3000,
     val regPulseMs: Int = 0,
+    /** Silnik 15 A (siewnik, zasuwa, mieszadło): −100…100 %, 0 = stop. */
+    val motorPct: Int = 0,
 ) {
     init {
         require(sectionCount in 1..SprayerPgn.MAX_SECTIONS) { "Liczba sekcji 1–13: $sectionCount" }
     }
 
     fun data(): ByteArray {
-        val d = ByteArray(8)
+        val d = ByteArray(if (motorPct != 0) 10 else 8)
         d[0] = (counter and 0xFF).toByte()
         var f = 0
         if (mainOpen) f = f or 1
@@ -79,6 +83,7 @@ data class SprayerCommand(
         val p = regPulseMs.coerceIn(-32768, 32767)
         d[6] = (p and 0xFF).toByte()
         d[7] = (p shr 8).toByte()
+        if (d.size >= 10) d[8] = motorPct.coerceIn(-100, 100).toByte()
         return d
     }
 
@@ -107,6 +112,7 @@ data class SprayerCommand(
                 sectionCount = n,
                 twoPinDriveMs = if (t == 0) 3000 else t * 100,
                 regPulseMs = (d[6].u8() or (d[7].u8() shl 8)).toShort().toInt(),
+                motorPct = if (d.size >= 9) d[8].toInt().coerceIn(-100, 100) else 0,
             )
         }
     }
@@ -126,6 +132,8 @@ data class SprayerCommand(
  * [15] napięcie zasilania ×0,1 V
  * [16..17] prędkość z modułu GPS na płytce ×0,01 km/h (0xFFFF = brak fixu), [18] satelity, [19] fix (0 brak, 1 GPS, 2 DGPS/SBAS)
  *          — opcjonalne (ramka 16 albo 20 bajtów), do pracy bez GPS w tablecie
+ * [20..21] prąd silnika 15 A ×0,1 A (0xFFFF = brak pomiaru), [22] prąd lamp ×0,1 A (0xFF = brak),
+ * [23] bit0 = sekcjami steruje AgOpenGPS (PGN 239 przez Wi‑Fi) — opcjonalne (ramka 24 bajty, etap 18b)
  */
 data class SprayerStatus(
     val counter: Int,
@@ -143,9 +151,15 @@ data class SprayerStatus(
     val boardSpeedKmh: Double? = null,
     val boardSats: Int = 0,
     val boardFix: Int = 0,
+    /** Prąd silnika 15 A, A (null = brak pomiaru / starsza płytka). */
+    val motorAmps: Double? = null,
+    /** Prąd lamp roboczych, A (null = brak pomiaru). */
+    val lampAmps: Double? = null,
+    /** Płytka wykonuje polecenia sekcji z AgOpenGPS (Navigator wtedy nie steruje). */
+    val aogMode: Boolean = false,
 ) {
     fun data(): ByteArray {
-        val d = ByteArray(20)
+        val d = ByteArray(24)
         d[0] = (counter and 0xFF).toByte()
         var f = 0
         if (linkOk) f = f or 1
@@ -164,6 +178,10 @@ data class SprayerStatus(
         d[16] = (v and 0xFF).toByte(); d[17] = (v shr 8).toByte()
         d[18] = boardSats.coerceIn(0, 255).toByte()
         d[19] = boardFix.coerceIn(0, 255).toByte()
+        val a = motorAmps?.let { (it * 10).toInt().coerceIn(0, 0xFFFE) } ?: 0xFFFF
+        d[20] = (a and 0xFF).toByte(); d[21] = (a shr 8).toByte()
+        d[22] = (lampAmps?.let { (it * 10).toInt().coerceIn(0, 0xFE) } ?: 0xFF).toByte()
+        d[23] = (if (aogMode) 1 else 0).toByte()
         return d
     }
 
@@ -199,6 +217,9 @@ data class SprayerStatus(
                 boardSpeedKmh = if (d.size >= 20) (d[16].u8() or (d[17].u8() shl 8)).let { if (it == 0xFFFF) null else it / 100.0 } else null,
                 boardSats = if (d.size >= 20) d[18].u8() else 0,
                 boardFix = if (d.size >= 20) d[19].u8() else 0,
+                motorAmps = if (d.size >= 24) (d[20].u8() or (d[21].u8() shl 8)).let { if (it == 0xFFFF) null else it / 10.0 } else null,
+                lampAmps = if (d.size >= 24) d[22].u8().let { if (it == 0xFF) null else it / 10.0 } else null,
+                aogMode = d.size >= 24 && d[23].u8() and 1 != 0,
             )
         }
 

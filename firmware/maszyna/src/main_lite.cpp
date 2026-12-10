@@ -11,6 +11,7 @@
 
 #include "config_lite.h"
 #include "machine.h"
+#include "net_aog.h"
 #include "protocol.h"
 #include "sensors.h"
 
@@ -26,6 +27,8 @@ static bool canEnabled = false;
 static uint32_t lastCanRxMs = 0;
 static bool canSeen = false;
 static Command canCmd;
+static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
+static String usbLine;       // polecenia tekstowe z USB (WIFI …)
 
 static int32_t pressureCb = -1;
 static uint8_t supplyDv = 0;
@@ -100,6 +103,7 @@ static void canPoll(uint32_t now) {
     if (m.extd || m.rtr) continue;
     if (m.identifier == CAN_CMD && decodeCanCmd(m.data, m.data_length_code, canCmd)) {
       machine.command(canCmd, now);
+      net.navigatorCommand(canCmd, now);
       lastCanRxMs = now;
       canSeen = true;
     } else if (m.identifier == CAN_VALVE) {
@@ -116,6 +120,7 @@ static void handleFrame(FrameParser& p, uint32_t now) {
   if (!decodeCommand(p.data(), p.length(), c)) return;
   machine.command(c, now);
   machine.regPulse(c.counter, c.regPulseMs, now);
+  net.navigatorCommand(c, now);
 }
 
 static void sendStatus(uint32_t now) {
@@ -137,7 +142,9 @@ static void sendStatus(uint32_t now) {
   s.faults = mf;
   s.speedCentiKmh = -1;  // brak GPS na płytce Lite — prędkość z Navigatora
 
-  uint8_t f[26];
+  s.aogMode = net.aogActive(now);  // prądy silnika 15 A i lamp: brak pomiaru na Lite (−1)
+
+  uint8_t f[STATUS_FRAME];
   size_t n = buildStatusFrame(s, f);
   Serial.write(f, n);
   if (bt.hasClient()) bt.write(f, n);
@@ -147,6 +154,8 @@ static void sendStatus(uint32_t now) {
     canSend(CAN_FLOW, d, 8);
     encodeCanState(s, d);
     canSend(CAN_STATE, d, 8);
+    encodeCanExtra(s, d);
+    canSend(CAN_EXTRA, d, 4);
   }
 
   bool blink = (now / 250) & 1;
@@ -185,6 +194,7 @@ void setup() {
   bt.begin(SS_BT_NAME);
   if (canJumperOpen) canBegin();
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
+  net.begin();
 
   esp_task_wdt_init(2, true);  // zawieszenie > 2 s → reset (po resecie nOE = 1, mostki 0/0)
   esp_task_wdt_add(NULL);
@@ -192,11 +202,24 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  while (Serial.available())
-    if (usbParser.feed((uint8_t)Serial.read())) handleFrame(usbParser, now);
+  while (Serial.available()) {
+    uint8_t b = (uint8_t)Serial.read();
+    if (usbParser.feed(b)) handleFrame(usbParser, now);
+    if (b == '\n') {
+      usbLine.trim();
+      net.line(usbLine);
+      usbLine = "";
+    } else if (b >= 0x20 && b < 0x7F && usbLine.length() < 100) {
+      usbLine += (char)b;
+    } else if (b != '\r') {
+      usbLine = "";
+    }
+  }
   while (bt.available())
     if (btParser.feed((uint8_t)bt.read())) handleFrame(btParser, now);
   canPoll(now);
+  Command ac;
+  if (net.poll(now, ac)) machine.command(ac, now);
   muxStep(now);
 
   if (now - lastTickMs >= 10) {

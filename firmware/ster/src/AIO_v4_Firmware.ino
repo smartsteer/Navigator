@@ -31,8 +31,8 @@
 // Serial Ports
 #define SerialAOG Serial                //AgIO USB conection
 #define SerialRTK Serial3               //RTK radio
-HardwareSerial* SerialGPS = &Serial7;   //Main postion receiver (GGA)
-HardwareSerial* SerialGPS2 = &Serial2;  //Dual heading receiver 
+decltype(&Serial7) SerialGPS = &Serial7;   //Main postion receiver (GGA) — SmartSteer: typ jak Serial7 (Teensyduino 1.59: addMemoryForRead w HardwareSerialIMXRT)
+decltype(&Serial2) SerialGPS2 = &Serial2;  //Dual heading receiver 
 HardwareSerial* SerialIMU = &Serial5;   //IMU BNO-085
 
 constexpr int serial_buffer_size = 512;
