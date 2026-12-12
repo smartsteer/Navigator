@@ -18,13 +18,15 @@ Kolejność: `hydraulika.py` → `kinet2pcb -i hydraulika.net -w -nb -l /usr/sha
 → `plaszczyzny.py hydraulika.kicad_pcb In1.Cu:GND In2.Cu:V3V3` → `dsn_hydraulika.py` → Freerouting 1.9 (`-mp 20 -mt 0`, ok. 1 min)
 → `ses2pcb.py` → `dotrasuj.py --napraw --plaszczyzny In1.Cu,In2.Cu` (+ `--zwolnij U4,U3` na resztki) → `sprzatnij.py` → `drc.py` → `fab_jlcpcb.py`.
 
-## Stan (2026-12-10)
+## Stan (2026-12-12, etap 23c2)
 
-Schemat (ERC 0 błędów), rozmieszczenie (DRC bez kolizji), ścieżki: **6 niepołączonych, 0 naruszeń odstępów** —
-wszystkie przy ekspanderach U3/U4 i rezystorach obok (zasilanie 3,3 V i masa do płaszczyzn: brak miejsca na przelotkę
-między ścieżkami diod): U4 pad 8 (GND), ścieżka GND przy (80; 80), C8, R22, R29 (V3V3), U3 pad 16 (V3V3).
-Do dokończenia ręcznie w KiCad (kilka minut — przesunąć przelotki diod) i dopiero potem Gerber (`fab_jlcpcb.py`). **Nie zamawiać.**
-Podgląd: `../plytka_sciezki.png`.
+Schemat (ERC 0 błędów), ścieżki: **wszystkie połączenia poprowadzone, 0 naruszeń odstępów** (DRC: zostają tylko uwagi
+o sitodruku, bibliotekach i 9 wiszących końcówek ścieżek/przelotek — bez znaczenia elektrycznego; `sprzatnij.py`
+na tej płytce rozłączał sieci, więc go nie użyto). Sposób: `dotrasuj.py --plaszczyzny In1.Cu,In2.Cu --wokol …`
+przy 6 padach zasilania U3/U4 (przeprowadzone na nowo ścieżki diod obok), `--napraw --chron GND,V3V3`, długie
+ścieżki LED_D7_B / LED_D7_G pod U7 ułożone ręcznie skryptem, **LED_D7_G ma krótki odcinek (ok. 3 mm) na In2.Cu**
+przy C15 — płaszczyzna 3,3 V nadal w jednym kawałku. Pliki produkcyjne: `../produkcja`.
+Podgląd: `../plytka_sciezki.png`. **Przed zamówieniem — przegląd elektronika (lista niżej).**
 
 ## Połączenia panelu (różnice względem panelu oprysku)
 
