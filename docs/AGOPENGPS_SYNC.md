@@ -5,7 +5,7 @@ github.com/AgOpenGPS-Official/AgOpenGPS w plikach, z których przenosiliśmy kod
 - bezpieczne poprawki (obliczenia, NMEA, protokół płytek, NTRIP, import pól) przenosi samo, z testem;
 - zmiany w sterowaniu, sekcjach, zawrotach i nadzorze tylko opisuje niżej — wchodzą po zgodzie właściciela.
 
-**Ostatnie sprawdzenie: 2026-12-07**
+**Ostatnie sprawdzenie: 2026-12-14**
 
 ## Czeka na decyzję
 
@@ -25,3 +25,7 @@ github.com/AgOpenGPS-Official/AgOpenGPS w plikach, z których przenosiliśmy kod
   - Uwaga: strony commitów i wydań znów nie dały się otworzyć (WebFetch bez zgody); wynik tylko z wyszukiwarki.
 - 2026-11-30 — brak nowych zmian w AgOpenGPS od 23.11 (wyszukiwarka commitów GitHub). Przeniesiono: nic. Czeka: nic. Pominięto: nic.
 - 2026-12-07 — brak nowych zmian w AgOpenGPS od 30.11 (wyszukiwarka commitów GitHub). Przeniesiono: nic. Czeka: nic. Pominięto: nic.
+- 2026-12-14 — sprawdzono 2 zmiany (11–12.12). Przeniesiono: nic. Czeka: nic. Pominięto:
+  - ponowne wysyłanie prędkości do modułu ISOBUS co sekundę (PR #1261, commit 2a502e0; najpewniej SourceCode/GPS/Classes/CISOBUS.cs) — Navigator nie ma wyjścia prędkości ISOBUS, plik spoza naszej listy;
+  - commit scalający 23274b4 — bez własnej treści.
+  - Uwaga: strony commitów znów nie dały się otworzyć (WebFetch bez zgody); ocena na podstawie opisu commita i wyszukiwarki kodu GitHub.
