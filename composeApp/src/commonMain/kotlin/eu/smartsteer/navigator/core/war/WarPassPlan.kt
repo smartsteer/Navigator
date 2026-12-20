@@ -1,6 +1,6 @@
 package eu.smartsteer.navigator.core.war
 
-import eu.smartsteer.navigator.core.field.AbLine
+import eu.smartsteer.navigator.core.hw.AbLine
 import eu.smartsteer.navigator.core.field.Track
 import eu.smartsteer.navigator.core.geo.LocalPlane
 
