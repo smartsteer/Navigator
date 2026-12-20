@@ -276,6 +276,25 @@ z `"glos": true` (paczka do 1,7 MB; WAR wysyła powiadomienie na telefon).
 (WebView z dostępem do kamery i mikrofonu), Windows w przeglądarce. Obraz idzie bezpośrednio do telefonu (WebRTC); Navigator
 nie ma własnego kodu kamery.
 
+### 3.12 WAR → Navigator: plan przejazdów (`plan_przejazdow`) — ze skrzynki Navigatora
+
+Telefon: karta pola → **↔️ Plan przejazdów** → **„Wyślij linie do WAR Navigatora”**. WAR liczy kierunek z najmniejszą
+liczbą nawrotów (nieregularne pole może podzielić na części, każda z własnym kierunkiem) i wysyła po jednej linii AB na część:
+
+```json
+{"typ": "plan_przejazdow", "v": 1, "id": "pp-p1", "pole": {"war_id": "p1", "nazwa": "Elka"}, "t": "…",
+ "szer": 6, "uwrocie_m": 12, "sciezki_co": 4,
+ "linie": [{"nazwa": "część 1 · 0°", "az": 0, "a": {"lat": 52.0001, "lon": 19.0002}, "b": {"lat": 52.0050, "lon": 19.0002},
+            "ha": 4.2, "przejazdy": 5}]}
+```
+
+- Linia = pierwszy przejazd części (za uwrociem szerokości `uwrocie_m`); kolejne przejazdy co `szer` m wypadają tam, gdzie w planie.
+- Navigator zapisuje ostatni plan dla `pole.war_id` (nowsza `t` wygrywa) i dodaje linie do pola jako „WAR plan …”:
+  od razu, gdy pole jest otwarte, inaczej przy otwarciu. Nowy plan zastępuje poprzednie linie „WAR plan”, własnych linii
+  nie rusza. Pierwszą linię wybiera tylko, gdy w polu nie było aktywnej linii i prowadzenie nie jest włączone.
+  Gdy pole nie ma uwrocia, ustawia `uwrocie_m`. Ten sam plan nie wraca po usunięciu linii (zapamiętane `t`).
+- `sciezki_co` (ścieżki technologiczne co k-ty przejazd) — na razie tylko informacyjnie.
+
 ## 4. Pliki (bez internetu)
 
 ### Z WAR do Navigatora: pola, granice, linie

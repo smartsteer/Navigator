@@ -19,6 +19,7 @@ import eu.smartsteer.navigator.core.war.WarOrder
 import eu.smartsteer.navigator.core.war.WarProtocol
 import eu.smartsteer.navigator.core.war.WarProducts
 import eu.smartsteer.navigator.core.war.WarRateMap
+import eu.smartsteer.navigator.core.war.WarPassPlan
 import eu.smartsteer.navigator.core.war.WarTreatment
 import eu.smartsteer.navigator.core.war.httpJson
 import eu.smartsteer.navigator.core.war.nowIso
@@ -462,6 +463,13 @@ class WarController(private val hw: HardwareController, private val files: TextF
                 try { files.write(PRODUCTS, json) } catch (_: Exception) { return false }
                 products = WarProducts.parse(m)
             }
+            "plan_przejazdow" -> {
+                val pp = WarPassPlan.parse(m) ?: return true
+                val old = passPlanFor(pp.warId)
+                if (old != null && old.sentAt > pp.sentAt) return true          // starsza wysyłka przyszła później
+                try { files.write(WarPassPlan.fileName(pp.warId), json) } catch (_: Exception) { return false }
+                hw.onWarPassPlan(pp)
+            }
             "mapa_dawek" -> {
                 val rm = WarRateMap.parse(m) ?: return true
                 val old = rateMapFor(rm.warId)
@@ -555,6 +563,14 @@ class WarController(private val hw: HardwareController, private val files: TextF
     }
 
     /** Ostatnia mapa dawek przysłana z WAR dla pola o tym id (albo null). */
+    fun passPlanFor(warId: String?): WarPassPlan? = try {
+        warId?.let { files.read(WarPassPlan.fileName(it)) }?.let { WarProtocol.parse(it)?.second }?.let { WarPassPlan.parse(it) }
+    } catch (_: Exception) { null }
+
+    /** Który plan z WAR (czas wysyłki) już trafił do pola — żeby usunięte przez rolnika linie nie wracały przy każdym otwarciu. */
+    fun passPlanApplied(warId: String): String = try { files.read("plan_zastosowany_" + WarPassPlan.fileName(warId))?.trim().orEmpty() } catch (_: Exception) { "" }
+    fun markPassPlanApplied(warId: String, sentAt: String) { try { files.write("plan_zastosowany_" + WarPassPlan.fileName(warId), sentAt) } catch (_: Exception) {} }
+
     fun rateMapFor(warId: String?): WarRateMap? = try {
         warId?.let { files.read(WarRateMap.fileName(it)) }?.let { WarProtocol.parse(it)?.second }?.let { WarRateMap.parse(it) }
     } catch (_: Exception) { null }

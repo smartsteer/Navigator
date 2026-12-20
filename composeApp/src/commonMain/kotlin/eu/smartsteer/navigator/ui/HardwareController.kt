@@ -4,6 +4,7 @@ import eu.smartsteer.navigator.core.sim.SimReceiver
 import eu.smartsteer.navigator.ui.pl
 import eu.smartsteer.navigator.core.field.RateMapImport
 import eu.smartsteer.navigator.core.war.WarRateMap
+import eu.smartsteer.navigator.core.war.WarPassPlan
 import eu.smartsteer.navigator.core.hw.AutoTune
 import eu.smartsteer.navigator.core.hw.GuidanceMode
 import eu.smartsteer.navigator.ui.power.PowerPlatform
@@ -296,6 +297,39 @@ class HardwareController {
         return "Mapa dawek z WAR: ${m.minRate.pl(0)}–${m.maxRate.pl(0)} ${m.unit}"
     }
 
+    /** Plan przejazdów z WAR do otwartego pola: stare linie „WAR plan” zastępujemy nowymi, własnych nie ruszamy. */
+    fun applyWarPassPlan(pp: WarPassPlan): String {
+        val pl = session.plane ?: return "Najpierw otwórz pole"
+        if (session.fieldName == null) return "Najpierw otwórz pole"
+        val nowe = pp.tracks(pl)
+        if (nowe.isEmpty()) return "Plan z WAR nie ma linii"
+        for (i in session.tracks.indices.reversed()) if (session.tracks[i].name.startsWith(WarPassPlan.PREFIX)) session.deleteTrack(i)
+        val pierwsza = session.tracks.size
+        val miala = session.activeTrack in session.tracks.indices
+        nowe.forEach { session.tracks.add(it) }
+        if (session.headlandWidth <= 0.0 && pp.headlandM > 0.0) session.setHeadlandWidth(pp.headlandM)
+        // podczas jazdy z prowadzeniem linii nie przełączamy — rolnik wybierze ją z listy
+        if (!session.engaged && !miala) session.selectTrack(pierwsza)
+        war.markPassPlanApplied(pp.warId, pp.sentAt)
+        saveField()
+        tick++
+        val szer = if (pp.width > 0) " (plan na ${pp.width.pl(1)} m)" else ""
+        return "Plan przejazdów z WAR: ${nowe.size} ${if (nowe.size == 1) "linia" else "linie"} w liście linii$szer"
+    }
+
+    fun onWarPassPlan(pp: WarPassPlan) {
+        if (session.fieldName != null && session.fieldWarId == pp.warId) mapMessage(applyWarPassPlan(pp))
+        else mapMessage("Przyszedł plan przejazdów z WAR dla pola „${pp.fieldName}” — linie dojdą przy otwarciu pola")
+        tick++
+    }
+
+    private fun loadWarPassPlanOnOpen() {
+        val id = session.fieldWarId ?: return
+        val pp = war.passPlanFor(id) ?: return
+        if (war.passPlanApplied(id) == pp.sentAt) return
+        mapMessage(applyWarPassPlan(pp))
+    }
+
     /** Przyszła mapa z WAR: od razu do otwartego pola, jeśli to jego mapa; inne pola wczytają ją przy otwarciu. */
     fun onWarRateMap(rm: WarRateMap) {
         val what = rm.product.ifEmpty { rm.kindName }.let { if (it.isEmpty()) "" else " ($it)" }
@@ -569,6 +603,7 @@ class HardwareController {
         fieldStartedIso = nowIso()
         war.onFieldOpened(f.warId)
         loadWarRateMapOnOpen()
+        loadWarPassPlanOnOpen()
         tick++
         return null
     }
