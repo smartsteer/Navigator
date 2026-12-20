@@ -65,7 +65,8 @@ Przepływ [l/min] = 60 000 000 / (czas między impulsami µs × impulsy na litr)
 | 0x384 | Maszyna → Ster | bajty 20–23 PGN 161 (prąd silnika, prąd lamp, tryb) |
 | 0x385 | Maszyna → Ster | PGN 162 — raport panelu przełączników |
 | 0x386 / 0x387 | Ster → Maszyna | PGN 163 — wyświetlanie panelu, bajty 0–7 / 8–11 |
-| 0x382 | — | rezerwa: zasuwy rozsiewacza |
+| 0x303 | Ster → Maszyna | PGN 164 — zasuwy rozsiewacza (bajty 0–5) |
+| 0x382 | Maszyna → Ster | PGN 165 — stan zasuw rozsiewacza (bajty 0–3) |
 
 Płytka Ster składa 0x380 + 0x381 w PGN 161 (bit0 „łączność” = ramki z płytki Maszyna w ostatnich 0,5 s).
 
@@ -128,3 +129,26 @@ CAN (przez płytkę Ster): **0x385** Maszyna → Ster = dane PGN 162; **0x386 / 
 - Zawór 2‑pin zasilany tylko przez ustawiony czas po zmianie stanu (zawory Arag mają wyłączniki krańcowe, ale nie trzymamy prądu bez potrzeby).
 - Każde wyjście z diagnostyką przerwy i zwarcia → alarm w Navigatorze (pełna płytka: nFAULT DRV8962; Lite: pomiar prądu każdego mostka).
 - Płytka Lite kończy ruch 2‑pin / silniczka po prądzie: krańcówka rozłączyła (był prąd, potem < 50 mA przez 100 ms) albo silniczek zablokowany na końcu (≥ 1,7 A przez 300 ms → hamowanie 100 ms i wyłączenie); zawsze najpóźniej po czasie z bajtu 5.
+
+## Rozsiewacz — zasuwy (etap 20, Navigator; firmware płytki — później)
+
+### PGN 164 (0xA4) — polecenie zasuw, Navigator → płytka, co 100 ms (6 bajtów)
+
+| bajt | znaczenie |
+|---|---|
+| 0 | licznik |
+| 1 | bit0 lewa otwarta, bit1 prawa otwarta |
+| 2 / 3 | otwarcie lewej / prawej ×0,5 % (0–200 = 0–100 %) |
+| 4–5 | rezerwa |
+
+Brak ramki przez 0,5 s → płytka zamyka obie zasuwy. CAN przez płytkę Ster: 0x303.
+
+### PGN 165 (0xA5) — stan zasuw, płytka → Navigator, co 100 ms (4 bajty)
+
+| bajt | znaczenie |
+|---|---|
+| 0 | licznik ostatniego polecenia |
+| 1 | bit0 łączność, bit1 błąd lewej, bit2 błąd prawej, bit3 zabezpieczenie |
+| 2 / 3 | położenie lewej / prawej ×0,5 % (0xFF = brak czujnika położenia) |
+
+CAN przez płytkę Ster: 0x382. Kodowanie / dekodowanie: `core/spreader/Spreader.kt`.

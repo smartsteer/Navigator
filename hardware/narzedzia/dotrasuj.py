@@ -10,6 +10,7 @@ Użycie: /usr/bin/python3 dotrasuj.py plytka.kicad_pcb [--siatka 0.05] [--wewn I
 import argparse
 import heapq
 import math
+import os
 import re
 import subprocess
 import sys
@@ -50,7 +51,7 @@ PLANES = [b.GetLayerID(x) for x in a.plaszczyzny.split(",") if x]
 WEWN = [b.GetLayerID(a.wewn)] if a.wewn else []
 LAYERS += [l for l in PLANES if l not in LAYERS]
 NL = len(LAYERS)
-CLR_MIN = max(TM(ds.m_MinClearance), 0.15)
+CLR_MIN = max(TM(ds.m_MinClearance), float(os.environ.get("CLR_MIN", "0.15")))
 EDGE = max(TM(ds.m_CopperEdgeClearance), 0.3) + 0.05   # zapas na siatkę
 HOLE = 0.3   # odstęp otworów 0,25 + zapas na siatkę
 
@@ -292,7 +293,7 @@ def route1(pair, m, grid):
     RA, RB = region(A), region(B)
     if not any(r.any() for r in RA) or not any(r.any() for r in RB):
         return "element poza warstwami routera"
-    widths = [w0] + [w for w in (0.4, 0.3, 0.25, 0.2) if w < w0 and w >= a.min_szer]
+    widths = [w0] + [w for w in (0.4, 0.3, 0.25, 0.2, 0.15, 0.127, 0.1) if w < w0 and w >= a.min_szer]
     for w in widths:
         inner = ndimage.binary_erosion(inside, disk(EDGE + w / 2))
         free = [inner & ~ndimage.binary_dilation(rawA[li], disk(clr + w / 2)) & ~keepA for li in range(NL)]

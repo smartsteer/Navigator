@@ -90,3 +90,10 @@ Nie zmieniono (uzasadnienie):
 - DRV8701E: footprint VQFN‑24 4 × 4 mm, pad termiczny 2,45 × 2,45 mm z przelotkami (wg przeglądu; potwierdzić z rysunkiem TI RGE).
 - IO15 (MTDO) jako kierunek silnika: stan przy starcie wycisza tylko logi ROM, nie blokuje startu.
 - Obudowa: okna pod gniazda panelowe DTP04‑2P prostokątne (20,5 × 24,5 mm, parametr `dtp_okno`) — dopasować do wariantu (np. ‑L012) z rysunku TE.
+
+## Dokończanie ścieżek routerem `dotrasuj.py` (2026-12-20)
+
+`dotrasuj.py maszyna.kicad_pcb --plaszczyzny In1.Cu,In2.Cu --siatka 0.05 --min-szer 0.2` (4 rundy, ok. 70 min):
+**87 → 65 niepołączonych, bez nowych naruszeń odstępów**. Najwięcej zostało przy DRV8962 (nFAULT, DVDD, VREF, IN/EN), V12 ×8 na pinach VM,
+silnik U26 (MOT_*, SILNIK_A/B — wylewkami), kilka wyjść sekcji. Druga runda z siatką 0,025 prawie nic nie dodaje.
+Dalej: Freerouting na istniejących ścieżkach (DSN z KiCad → `dsn_prep.py`) albo ręcznie w KiCad. Nie zamawiać.

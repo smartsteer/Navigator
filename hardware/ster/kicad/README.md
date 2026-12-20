@@ -208,3 +208,21 @@ cały (zostało ENET_PWDN). Zostało: **GND × ok. 10** (pady przy BGA i pod MOS
 NVCC_PLL, DEBUG_EN, SERIAL5_RX/TX, SCL, RADIO_DO_SERIAL3_RX, ETH_LED_LINK, MOT_CPH, MOT_PRAD_A17, SILNIK_RIGHT, V12_SILNIK
 (silnik — wylewkami `strefy_mocy.py`). Podgląd: `../plytka_sciezki.png`.
 **Uwaga do obudowy:** RJ45 jest teraz w środku górnej krawędzi (obok USB‑C GPS), nie w lewym rogu.
+
+## 15c2b — reguły JLCPCB „multilayer” i przelotki w padach (2026-12-20, decyzja właściciela: zostają 4 warstwy, do końca)
+
+- Reguły zbliżone do granic JLCPCB dla 4 warstw 1 oz (strona capabilities: ścieżka/odstęp 0,09 mm, przelotka 0,15/0,25 mm,
+  otwór przelotki – ścieżka 0,2 mm): klasa **Default 0,1 / 0,1 mm, przelotka 0,3/0,15 mm**, pierścień min. 0,075 mm.
+  Odstęp otwór–miedź zostaje 0,2 mm (jak u JLCPCB). Przelotki 0,15 mm są u JLCPCB droższe (dopłata).
+- **GND przy BGA**: 11 przelotek w padach kondensatorów (C17, C23–C26, C30, C31, C34, C36, C43, C60) do In1 —
+  `../../narzedzia/przelotka_w_padzie.py --zerwij` (kolidujące ścieżki innych sieci zrywa, potem `dotrasuj.py` prowadzi je od nowa).
+  **Przy zamówieniu: Via‑in‑Pad „Epoxy filled & capped”** (dla 4 warstw dopłata albo zapytanie do JLCPCB).
+- Freerouting 1.9 na istniejących ścieżkach (DSN z `dsn_ster.py`, `-mp 12`, 10 min) + `ses2pcb.py` (GND zablokowane na czas importu)
+  + `dotrasuj.py --napraw --chron GND` (`CLR_MIN=0.1`, `--mala-przelotka 0.3/0.15 --min-szer 0.1`) + `sprzatnij.py`.
+
+Wynik: **23 niepołączone (było 35), wszystkie GND połączone, 0 naruszeń odstępów** (9 × `hole_clearance` 0,177–0,194 mm — do
+poprawy). Zostały sygnały przy BGA i DP83825I: DEBUG_EN, ENET_PWDN, ENET_RX0, ENET_TX1, ETH_RD_P, IMU_R1OUT, JTAG_MOD, JTAG_TRST,
+N$37/N$38/N$42 (LED), NVCC_PLL, RADIO_DO_SERIAL3_RX, RTC_XTALI, SCL, SERIAL3_TX_DO_RADIA, SERIAL5_TX, VDD_SOC_IN, WORK_WE,
+V3V3_STER, silnik (MOT_CPH, SILNIK_RIGHT, V12_SILNIK — wylewkami `strefy_mocy.py`). Router przyrostowy jest nasycony (22–23);
+dalej: Freerouting całej płytki od zera z nowymi regułami (w poprzednich przebiegach przy 0,127 mm dał najlepszy wynik).
+**Pary różnicowe (USB1, Ethernet) przejrzeć po dokończeniu.** Nie zamawiać.
