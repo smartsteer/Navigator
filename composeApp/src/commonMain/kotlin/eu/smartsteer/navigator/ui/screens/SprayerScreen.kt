@@ -92,8 +92,11 @@ fun SprayerScreen(hw: HardwareController, startInSettings: Boolean = false) {
     val sp = hw.sprayer
     sp.tick
     var settings by remember { mutableStateOf(startInSettings) }
+    // maszyna robocza: opryskiwacz albo rozsiewacz (ta sama płytka Maszyna, inne PGN)
+    if (hw.spreader.active) { SpreaderScreen(hw, startInSettings); return }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (sp.calibration == null) MachineKindSwitch(hw)
             Text("Opryskiwacz", color = Ss.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             when {
                 sp.simulated -> Pill("SYMULATOR — bez płytki (zmień w Ustawieniach → Połączenie)", Ss.Warning)
@@ -237,7 +240,7 @@ private fun SprayerWork(hw: HardwareController) {
 }
 
 @Composable
-private fun SprayTile(modifier: Modifier, title: String, border: Color, content: @Composable ColumnScope.() -> Unit) {
+internal fun SprayTile(modifier: Modifier, title: String, border: Color, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier.fillMaxHeight().clip(shape).background(Ss.Surface).border(if (border == Ss.Border) 1.dp else 2.dp, border, shape).padding(14.dp),
@@ -249,7 +252,7 @@ private fun SprayTile(modifier: Modifier, title: String, border: Color, content:
 }
 
 @Composable
-private fun BigNumber(value: String, unit: String, color: Color) {
+internal fun BigNumber(value: String, unit: String, color: Color) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(value, color = color, fontSize = 36.sp, fontWeight = FontWeight.Bold)
         Text(" $unit", color = Ss.TextSoft, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
@@ -384,7 +387,7 @@ private fun askFill(hw: HardwareController) {
 }
 
 @Composable
-private fun Stepper(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, onCenter: () -> Unit) {
+internal fun Stepper(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, onCenter: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(title)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -576,7 +579,7 @@ private fun SprayerSettings(hw: HardwareController) {
 }
 
 @Composable
-private fun LinkPanel(hw: HardwareController) {
+internal fun LinkPanel(hw: HardwareController) {
     val sp = hw.sprayer
     var ports by remember { mutableStateOf(sp.ports()) }
     Panel(Modifier.fillMaxWidth()) {
@@ -609,7 +612,7 @@ private fun LinkPanel(hw: HardwareController) {
 }
 
 @Composable
-private fun SettingRow(label: String, content: @Composable () -> Unit) {
+internal fun SettingRow(label: String, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = Ss.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         content()
@@ -617,7 +620,7 @@ private fun SettingRow(label: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier.fillMaxWidth().height(52.dp).clip(shape).background(if (selected) Ss.AccentSoft else Ss.Ground)
@@ -643,7 +646,7 @@ private fun SmallStepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit)
 }
 
 @Composable
-private fun NumberBox(title: String, value: Double, decimals: Int, min: Double, max: Double, onCommit: (Double) -> Unit) {
+internal fun NumberBox(title: String, value: Double, decimals: Int, min: Double, max: Double, onCommit: (Double) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.width(140.dp).height(52.dp).clip(shape).background(Ss.Ground).border(1.dp, Ss.Border, shape)
@@ -671,6 +674,7 @@ fun SprayerMini(hw: HardwareController, modifier: Modifier = Modifier) {
     sp.tick
     val pc = sp.computer
     if (hw.navOnly) return                     // tryb „tylko nawigacja”: bez opryskiwacza
+    if (hw.spreader.active) return             // maszyna robocza to rozsiewacz (SpreaderMini)
     if (!hw.profile.isSprayer && !pc.running) return
     val c = sp.config
     val running = pc.running

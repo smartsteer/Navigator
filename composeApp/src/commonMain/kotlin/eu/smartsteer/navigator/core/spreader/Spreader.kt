@@ -158,6 +158,18 @@ class SpreaderComputer(var config: SpreaderConfig) {
         return SpreaderCommand(counter, leftPct, rightPct)
     }
 
+    /**
+     * Polecenie poza pracą (próba kręcona na postoju): zasuwy na zadany %, bez liczenia obszaru;
+     * zużycie ze zbiornika liczone z krzywej, gdy już jest (nawóz z próby też ubywa).
+     */
+    fun manualCommand(dtMs: Int, left: Double, right: Double): SpreaderCommand {
+        leftPct = left.coerceIn(0.0, 100.0); rightPct = right.coerceIn(0.0, 100.0)
+        outOfRange = false
+        tank.consume((curve.kgPerMin(leftPct) + curve.kgPerMin(rightPct)) * dtMs / 60_000.0)
+        counter = (counter + 1) and 0xFF
+        return SpreaderCommand(counter, leftPct, rightPct)
+    }
+
     /** Dawka rzeczywista kg/ha z otwarcia (przy dokładnej kalibracji = zadana, poza zakresem — mniejsza). */
     fun actualKgHa(speedKmh: Double): Double {
         if (speedKmh <= 0) return 0.0

@@ -192,8 +192,15 @@ class SprayerController(private val files: TextFiles) {
         tick++
     }
 
+    /** Odbiorca PGN 165 (stan zasuw rozsiewacza) — ta sama płytka i to samo połączenie. */
+    var spreaderListener: ((Frame) -> Unit)? = null
+
+    /** Wysyłka dowolnej ramki do płytki na USB / Bluetooth (rozsiewacz). */
+    fun sendRaw(b: ByteArray) { link?.write(b) }
+
     /** Ramka od płytki (USB albo sieć). */
     fun onFrame(f: Frame) {
+        if (f.pgn == eu.smartsteer.navigator.core.spreader.SpreaderPgn.STATUS) { spreaderListener?.invoke(f); return }
         if (f.pgn == eu.smartsteer.navigator.core.sprayer.PanelPgn.REPORT) {
             eu.smartsteer.navigator.core.sprayer.PanelReport.from(f)?.let { rxPanel = it; rxPanelAtMs = nowMs() }
             return

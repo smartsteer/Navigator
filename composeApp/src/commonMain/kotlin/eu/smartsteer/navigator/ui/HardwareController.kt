@@ -90,6 +90,8 @@ class HardwareController {
     private val files = vehicleFiles()
     /** Komputer opryskiwacza (ekran Opryskiwacz). */
     val sprayer = SprayerController(files)
+    /** Rozsiewacz (etap 20b) — zamiast opryskiwacza, gdy wybrany jako maszyna robocza. */
+    val spreader = SpreaderController(files, sprayer)
     /** Tryb „tylko opryskiwacz”: bez nawigacji i autosteru — sam komputer opryskiwacza (sekcje z przycisków). */
     var sprayerOnly by mutableStateOf(runCatching { files.read("tryb_pracy.cfg")?.trim() == "oprysk" }.getOrDefault(false))
         private set
@@ -569,7 +571,8 @@ class HardwareController {
         val json = FieldExchange.reportGeoJson(
             f, session.coverage, profileName, profile.toolWidth, profile.numSections,
             fieldStartedText.ifEmpty { end }, end,
-            spray = if (navOnly) null else sprayer.sprayJson(session.coverage.workedM2 / 10_000),
+            spray = if (navOnly) null else if (spreader.active) spreader.spreadJson(session.coverage.workedM2 / 10_000)
+                else sprayer.sprayJson(session.coverage.workedM2 / 10_000),
         )
         val file = "${Profiles.sanitize(f.name)} ${end.replace(":", "")}.geojson"
         return try {
@@ -1569,8 +1572,11 @@ class HardwareController {
         }
         while (true) {
             delay(100)
-            val sprayEvents = if (navOnly) emptyList() else sprayer.step(100, if (hardware) session.speedKmh else 0.0, session.fieldName) { i -> sprayerOnly || session.sections.on.getOrElse(i) { false } }
-            if (soundOn && sprayEvents.isNotEmpty()) SoundPlayer.play(if (sprayEvents.any { it.loud }) SoundKind.ALARM else SoundKind.WARNING)
+            val sprayEvents = if (navOnly || spreader.active) emptyList() else sprayer.step(100, if (hardware) session.speedKmh else 0.0, session.fieldName) { i -> sprayerOnly || session.sections.on.getOrElse(i) { false } }
+            val spreadEvents = if (navOnly || !spreader.active) emptyList() else
+                spreader.step(100, if (hardware) session.speedKmh else 0.0, session.fieldName, profile.numSections) { i -> sprayerOnly || session.sections.on.getOrElse(i) { false } }
+            if (soundOn && (sprayEvents.isNotEmpty() || spreadEvents.isNotEmpty()))
+                SoundPlayer.play(if (sprayEvents.any { it.loud } || spreadEvents.any { it.loud }) SoundKind.ALARM else SoundKind.WARNING)
             if (mapNote != null && now() > mapNoteUntilS) mapNote = null
             if (exiting) { exitCountdown++; if (exitCountdown >= 8) eu.smartsteer.navigator.ui.power.PowerPlatform.exit(false) }
             powerStep()
@@ -1617,6 +1623,7 @@ class HardwareController {
                 sendError = withContext(Dispatchers.Default) { l.send(frame) ?: l.send(machine) ?: s64?.let { l.send(it) } ?: rate?.let { l.send(it) } ?: safety?.let { l.send(it) } }
                 if (sendError == null) txCount++
                 sprayer.pendingNetFrame?.let { pf -> sprayer.pendingNetFrame = null; withContext(Dispatchers.Default) { l.send(pf) } }
+                spreader.pendingNetFrame?.let { pf -> spreader.pendingNetFrame = null; withContext(Dispatchers.Default) { l.send(pf) } }
                 sprayer.pendingNetPanelFrame?.let { pf -> sprayer.pendingNetPanelFrame = null; withContext(Dispatchers.Default) { l.send(pf) } }
                 if (configDirty && now() - configChangedAt > 1.5) {
                     val f252 = session.steerSettingsFrame()
