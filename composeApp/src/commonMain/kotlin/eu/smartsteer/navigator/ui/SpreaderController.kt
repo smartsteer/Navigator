@@ -71,7 +71,7 @@ class SpreaderController(private val files: TextFiles, private val sprayer: Spra
         SpreaderStatus.from(f)?.let { rxStatus = it; rxAtMs = nowMs() }
     }
 
-    fun setActive(on: Boolean) {
+    fun selectActive(on: Boolean) {
         if (on == active) return
         active = on
         running = false

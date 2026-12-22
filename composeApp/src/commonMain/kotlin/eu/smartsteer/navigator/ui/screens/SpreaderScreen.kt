@@ -57,7 +57,7 @@ import eu.smartsteer.navigator.ui.theme.Ss
 /** Przełącznik maszyny roboczej na ekranie Oprysk: opryskiwacz / rozsiewacz (ta sama płytka Maszyna). */
 @Composable
 internal fun MachineKindSwitch(hw: HardwareController) {
-    Segmented(listOf("OPRYSKIWACZ", "ROZSIEWACZ"), if (hw.spreader.active) 1 else 0, { hw.spreader.setActive(it == 1) })
+    Segmented(listOf("OPRYSKIWACZ", "ROZSIEWACZ"), if (hw.spreader.active) 1 else 0, { hw.spreader.selectActive(it == 1) })
 }
 
 /**
