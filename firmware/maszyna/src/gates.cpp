@@ -145,7 +145,7 @@ void Gates::stepGate(int g, uint32_t now, uint32_t dt) {
     const float endPos = s.dir > 0 ? 100.f : 0.f;
     // koniec ruchu: krańcówka / zatrzymanie (położenie = koniec skoku)
     bool atEnd = false;
-    if (s.hasI) {
+    if (s.hasI && !c.relay) {
       if (s.seenI && s.low && now - s.lowSince >= LOW_END_MS) {
         atEnd = true;  // krańcówka rozłączyła
       } else if (s.lim && now - s.limSince >= STALL_END_MS) {

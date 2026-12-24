@@ -167,3 +167,24 @@ CAN przez płytkę Ster: 0x382. Kodowanie / dekodowanie: `core/spreader/Spreader
   wejścia w tej wersji płytek): `ZASUWY CZUJNIK 1`, kalibracja `ZASUWY KAL 0` (zamknięta) i `ZASUWY KAL 100` (otwarta);
   dojazd do ±1 %, brak ruchu czujnika przez 1,5 s = błąd, napięcie poza zakresem = błąd czujnika.
 - Błąd zasuwy (bit1/bit2 PGN 165) kasuje się nowym poleceniem innego otwarcia. Pełna płytka: także nFAULT mostka.
+
+#### Siłowniki przez przekaźniki (domyślnie, decyzja właściciela 2026-12-24: siłowniki nieznane — przekaźniki na zapas)
+
+Na każdą zasuwę **2 przekaźniki samochodowe 12 V, przełączne 5‑pin (SPDT, 30/40 A, najlepiej z diodą lub rezystorem
+na cewce)** w wiązce, w puszce przy rozsiewaczu. Wyjście płytki zasila tylko cewki (~0,15 A), więc prąd siłownika
+może być dowolny.
+
+| przekaźnik | 85 (cewka) | 86 (cewka) | 30 (wspólny) | 87a (rozwierny) | 87 (zwierny) |
+|---|---|---|---|---|---|
+| OTWÓRZ | wyjście płytki A | masa | przewód 1 siłownika | masa | +12 V z bezpiecznika |
+| ZAMKNIJ | wyjście płytki B | masa | przewód 2 siłownika | masa | +12 V z bezpiecznika |
+
+- +12 V do styków 87 grubym przewodem prosto z akumulatora przez bezpiecznik dobrany do siłownika (np. 15–20 A),
+  nie z płytki.
+- Oba przekaźniki puszczone = oba przewody siłownika na masie = siłownik hamowany (tak samo stoi po zaniku sygnału).
+  Firmware nigdy nie włącza obu naraz, przed zmianą kierunku robi przerwę 150 ms.
+- Przy przekaźnikach koniec ruchu jest liczony tylko z czasu skoku (albo z czujnika położenia): prąd na płytce to prąd
+  cewek, więc wykrywanie krańcówki / przerwy po prądzie (Lite) jest wyłączone. Siłownik musi mieć własne krańcówki
+  albo sprzęgło przeciążeniowe — na końcach firmware dojeżdża z zapasem czasu.
+- Siłownik małego prądu (≤ 2 A) można podłączyć wprost do płytki: `ZASUWY PRZEKAZNIK 0` (wtedy płytka Lite kończy
+  ruch po prądzie).

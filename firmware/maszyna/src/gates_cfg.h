@@ -4,6 +4,7 @@
 //   ZASUWY SKOK ms          — czas pełnego skoku siłownika 0 → 100 % (obie; potrzebny bez czujnika), domyślnie 8000
 //   ZASUWY CZUJNIK 0|1      — potencjometr lewej zasuwy na wejściu czujnika ciśnienia (prawa: brak wolnego wejścia)
 //   ZASUWY KAL 0 / KAL 100  — bieżące napięcie czujnika = zasuwa zamknięta / całkiem otwarta
+//   ZASUWY PRZEKAZNIK 1|0   — siłowniki przez przekaźniki w wiązce (domyślnie 1) / wprost na mostku (do 2 A)
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
@@ -25,6 +26,7 @@ inline void gatesLoad(Gates& g) {
   g.cfg[0].sensor = p.getUChar("zczuj", 0) == 1;
   g.cfg[0].v0 = p.getFloat("zv0", 0.5f);
   g.cfg[0].v100 = p.getFloat("zv100", 4.5f);
+  g.cfg[0].relay = g.cfg[1].relay = p.getUChar("zprzek", 1) == 1;
   p.end();
 }
 
@@ -52,6 +54,10 @@ inline bool gatesLine(const String& l, Gates& g, float sensorVolts) {
   } else if (a.startsWith("CZUJNIK")) {
     g.cfg[0].sensor = a.substring(7).toInt() == 1;
     p.putUChar("zczuj", g.cfg[0].sensor ? 1 : 0);
+  } else if (a.startsWith("PRZEKAZNIK")) {
+    bool r = a.substring(10).toInt() == 1;
+    g.cfg[0].relay = g.cfg[1].relay = r;
+    p.putUChar("zprzek", r ? 1 : 0);
   } else if (a == "KAL 0") {
     g.cfg[0].v0 = sensorVolts;
     p.putFloat("zv0", sensorVolts);
@@ -65,7 +71,7 @@ inline bool gatesLine(const String& l, Gates& g, float sensorVolts) {
     Serial.print(g.cfg[k].bridge);
     Serial.print(", skok ");
     Serial.print(g.cfg[k].strokeMs);
-    Serial.print(" ms, czujnik ");
+    Serial.print(g.cfg[k].relay ? " ms, przez przekaźniki, czujnik " : " ms, wprost na mostku, czujnik ");
     Serial.print(g.cfg[k].sensor ? "tak" : "nie");
     if (g.cfg[k].sensor) {
       Serial.print(" (0 % = ");

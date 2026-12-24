@@ -78,7 +78,8 @@ i 2 (prawa), **PGN 165** co 100 ms (CAN 0x382). Brak PGN 164 przez 0,5 s → obi
 (bazowanie do oporu po starcie, dojazd z zapasem na końcach; Lite: koniec ruchu po prądzie) albo z potencjometru lewej
 na wejściu ciśnienia. Polecenia USB: `ZASUWY`, `ZASUWY MOSTKI l p`, `ZASUWY SKOK ms`, `ZASUWY CZUJNIK 0|1`,
 `ZASUWY KAL 0` / `ZASUWY KAL 100`. Logika w `gates.cpp` (testy), ustawienia w `gates_cfg.h`, opis w docs/MASZYNA.md.
-Mostki są 2 A — siłownik zasuwy o większym prądzie (pod obciążeniem) wymaga przekaźnika albo mostka silnika 15 A.
+Domyślnie siłowniki przez **2 przekaźniki na zasuwę w wiązce** (`ZASUWY PRZEKAZNIK 1`, schemat w docs/MASZYNA.md) —
+koniec ruchu tylko z czasu / czujnika. Siłownik do 2 A wprost na mostku: `ZASUWY PRZEKAZNIK 0`.
 
 ## Budowa i wgrywanie
 

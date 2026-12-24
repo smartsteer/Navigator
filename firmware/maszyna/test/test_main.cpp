@@ -732,9 +732,32 @@ static void testGates() {
     CHECK(!g.owns() && a[0].pos == 0);
   }
 
-  // płytka Lite: krańcówka (zanik prądu) kończy bazowanie przed zapasem czasu
+  // przekaźniki w wiązce (domyślnie): prąd mostka = prąd cewek, koniec ruchu tylko z czasu, bez fałszywej „przerwy”
   {
     Gates g;
+    CHECK(g.cfg[0].relay && g.cfg[1].relay);
+    g.cfg[0].strokeMs = g.cfg[1].strokeMs = 4000;
+    ActSim a[2];
+    a[0].pos = 20;
+    uint32_t t = gateRun(g, a, 0, 1500, true, 0, 0, false);
+    for (int k = 0; k < 2; k++) g.current(g.cfg[k].bridge, 150, t);  // stały prąd cewki
+    CHECK(!g.homed(0) && g.direction(0) < 0);                     // bez czujnika prądu: pełny skok z zapasem
+    t = gateRun(g, a, t, 4000, true, 0, 0, false);
+    CHECK(g.homed(0) && a[0].pos == 0);
+    t = gateRun(g, a, t, 2500, true, 50, 0, false);
+    for (uint32_t k = 0; k < 1000; k += 10) {
+      if (k % 100 == 0) gateCmd(g, 2, 20, 0, t + k);
+      Drive d[BRIDGES] = {};
+      g.tick(t + k, d);
+      if (k % 40 == 0) g.current(g.cfg[0].bridge, 0, t + k);
+    }
+    CHECK(!g.error(0));  // brak prądu nic nie znaczy przy przekaźnikach
+  }
+
+  // płytka Lite, siłownik wprost na mostku: krańcówka (zanik prądu) kończy bazowanie przed zapasem czasu
+  {
+    Gates g;
+    g.cfg[0].relay = g.cfg[1].relay = false;
     g.cfg[0].strokeMs = g.cfg[1].strokeMs = 4000;
     ActSim a[2];
     a[0].pos = 20;

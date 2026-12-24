@@ -35,6 +35,9 @@ struct GateConfig {
   uint32_t strokeMs = 8000;  // pełny skok 0 → 100 % (siłownik bez czujnika)
   bool sensor = false;       // czujnik położenia podłączony
   float v0 = 0.5f, v100 = 4.5f;  // napięcie czujnika przy zamkniętej / całkiem otwartej
+  // Siłownik przez 2 przekaźniki w wiązce (domyślnie): mostek zasila tylko cewki, więc prąd mostka nie mówi nic
+  // o siłowniku — koniec ruchu wyłącznie z czasu / czujnika. false = siłownik wprost na mostku (do 2 A).
+  bool relay = true;
 };
 
 // PGN 164 (dane 0–3 albo 0–5, ten sam układ w CAN 0x303). false = za krótkie.
