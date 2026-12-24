@@ -102,4 +102,17 @@ class SpreaderTest {
         assertEquals(c, r)
         assertEquals(3, r.calibration.size) // 40,2 % zastąpiło 40 %
     }
+
+    /** Ramka PGN 165 z firmware płytki Maszyna (firmware/maszyna/test, testGates): lewa 30 % z czujnika, prawa bez czujnika. */
+    @Test
+    fun firmwareStatusVector() {
+        val bytes = byteArrayOf(0x80.toByte(), 0x81.toByte(), 0x7E, 0xA5.toByte(), 4, 9, 1, 60, 0xFF.toByte(), 0x6C)
+        val st = assertNotNull(SpreaderStatus.from(assertNotNull(AogFrame.parse(bytes))))
+        assertEquals(9, st.counter)
+        assertTrue(st.linkOk)
+        assertFalse(st.leftError || st.rightError || st.failsafe)
+        assertEquals(30.0, st.leftPosPct)
+        assertNull(st.rightPosPct)
+        assertTrue(SpreaderStatus(9, true, false, false, false, 30.0, null).toFrame().contentEquals(bytes))
+    }
 }

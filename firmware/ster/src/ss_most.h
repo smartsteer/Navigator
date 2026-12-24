@@ -16,6 +16,9 @@ const int MOST_STATUS_LEN = 24, MOST_FRAME = MOST_STATUS_LEN + 6;
 const uint8_t MOST_PGN_PANEL_REPORT = 0xA2, MOST_PGN_PANEL_DISPLAY = 0xA3;  // panel przełączników (22d)
 const uint32_t MOST_CAN_PANEL_REPORT = 0x385, MOST_CAN_PANEL_A = 0x386, MOST_CAN_PANEL_B = 0x387;
 const int MOST_PANEL_FRAME = 8 + 6;
+const uint8_t MOST_PGN_SPREADER_CMD = 0xA4, MOST_PGN_SPREADER_STATUS = 0xA5;  // rozsiewacz (20c): PGN 164 / 165
+const uint32_t MOST_CAN_SPREADER_CMD = 0x303, MOST_CAN_SPREADER_STATUS = 0x382;
+const int MOST_SPREADER_FRAME = 4 + 6;
 const uint32_t MOST_LINK_MS = 500;      // ramki z Maszyny w tym czasie = „łączność”
 const uint32_t MOST_NAV_MS = 2000;      // stan wysyłamy, dopóki Navigator wysyła polecenia
 
@@ -39,11 +42,17 @@ class Most {
   int panelDisplay(const uint8_t* d, size_t n, CanFrame out[2]);
   // PGN 162 do Navigatora z ostatniej ramki CAN 0x385 (0 = panel jeszcze nie widziany / Maszyna milczy).
   size_t panelFrame(uint32_t nowMs, uint8_t out[MOST_PANEL_FRAME]);
+  // PGN 164 (zasuwy rozsiewacza, dane 4–6 bajtów) → CAN 0x303. false = za krótkie.
+  bool spreaderFromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame& out);
+  // PGN 165 do Navigatora z ostatniej ramki CAN 0x382 (0 = Maszyna jeszcze nie odpowiedziała / Navigator milczy).
+  size_t spreaderFrame(uint32_t nowMs, uint8_t out[MOST_SPREADER_FRAME]);
 
  private:
   uint8_t st_[MOST_STATUS_LEN];
   uint8_t panel_[8];
   bool panelSeen_ = false;
+  uint8_t spr_[4];
+  bool sprSeen_ = false;
   bool canSeen_ = false, navSeen_ = false;
   uint32_t lastCanMs_ = 0, lastNavMs_ = 0;
 };

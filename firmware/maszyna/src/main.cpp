@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "ble_panel.h"
+#include "gates_cfg.h"
 #include "hydr_cfg.h"
 #include "machine.h"
 #include "net_aog.h"
@@ -35,6 +36,8 @@ static BlePanel panel;
 static Hydraulics hyd;      // tryb „Hydraulika” (23b)
 static bool hydMode = false;
 static uint32_t hydLastRep = 0, hydLastDispMs = 0;      // panel przełączników przez BLE (22d)
+static Gates gates;         // zasuwy rozsiewacza (20c)
+static float gateVolts = 0;  // napięcie wejścia czujnika ciśnienia = potencjometr lewej zasuwy
 static NetAog net;          // tryb AgOpenGPS przez Wi‑Fi (18b)
 static String usbLine;       // polecenia tekstowe z USB (WIFI …)
 static int8_t motorTarget = 0, motorNow = 0;  // silnik 15 A, %
@@ -97,7 +100,11 @@ static void adcStep(uint32_t now) {
     adcOk = adsRead(raw);
     if (adcOk) {
       float volts = raw * 4.096f / 32768.0f;
-      if (adcChannel == 0) pressureCb = pressureCentiBar(volts, PRESSURE_INPUT, PRESSURE_RANGE_BAR);
+      if (adcChannel == 0) {
+        pressureCb = pressureCentiBar(volts, PRESSURE_INPUT, PRESSURE_RANGE_BAR);
+        gateVolts = volts;
+        if (gates.cfg[0].sensor) gates.sensorVolts(0, volts, now);
+      }
       else if (adcChannel == 1) supplyDv = supplyDeciVolts(volts);
       else if (adcChannel == 2) lampDa = lampDeciAmps(volts);
       else motorDa = motorDeciAmps(volts);
@@ -139,6 +146,11 @@ static void canPoll(uint32_t now) {
     if (m.identifier == CAN_CMD && decodeCanCmd(m.data, m.data_length_code, canCmd)) {
       machine.command(canCmd, now);
       net.navigatorCommand(canCmd, now);
+      gates.release(now);
+      lastCanRxMs = now;
+      canSeen = true;
+    } else if (m.identifier == CAN_SPREADER_CMD) {
+      if (!hydMode) gates.command(m.data, m.data_length_code, now);
       lastCanRxMs = now;
       canSeen = true;
     } else if (m.identifier == CAN_PANEL_DISP_A || m.identifier == CAN_PANEL_DISP_B) {
@@ -160,9 +172,14 @@ static void handleFrame(FrameParser& p, uint32_t now) {
     panel.relay.display(p.data(), p.length());
     return;
   }
+  if (p.pgn() == PGN_SPREADER_CMD) {
+    if (!hydMode) gates.command(p.data(), p.length(), now);
+    return;
+  }
   if (p.pgn() != PGN_COMMAND) return;
   Command c;
   if (!decodeCommand(p.data(), p.length(), c)) return;
+  gates.release(now);  // z powrotem opryskiwacz — zasuwy zamykane, potem mostki wracają do sekcji
   machine.command(c, now);
   machine.regPulse(c.counter, c.regPulseMs, now);
   net.navigatorCommand(c, now);
@@ -181,6 +198,15 @@ static void motorStep(uint32_t now) {
   ledcWrite(0, (uint32_t)(abs(cur) * 255 / 100));  // 0 = hamowanie (EN = 0)
 }
 
+// PGN 165 (stan zasuw) co 100 ms, dopóki płytka obsługuje rozsiewacz; przez Ster: CAN 0x382.
+static void sendSpreaderStatus(uint32_t now) {
+  uint8_t f[SPREADER_STATUS_FRAME];
+  size_t n = gates.statusFrame(f);
+  Serial.write(f, n);
+  if (bt.hasClient()) bt.write(f, n);
+  if (canEnabled && canSeen && now - lastCanRxMs < 1000) canSend(CAN_SPREADER_STATUS, f + 5, SPREADER_STATUS_LEN);
+}
+
 static void sendStatus(uint32_t now) {
   Status s;
   s.counter = machine.last().counter;
@@ -195,6 +221,10 @@ static void sendStatus(uint32_t now) {
   s.pressureCentiBar = pressureCb;
   uint8_t mf;
   machine.faults(nFault, s.sectionFaults, mf);
+  for (int g = 0; g < 2; g++) {
+    int b = gates.cfg[g].bridge;
+    if (b >= 0 && b < BRIDGES) gates.driverFault(g, !((nFault >> (b / 2)) & 1));
+  }
   s.supplyDeciVolts = supplyDv;
   if (adcOk && supplyFault(supplyDv)) mf |= FAULT_SUPPLY;
   s.faults = mf;
@@ -233,9 +263,12 @@ static void sendStatus(uint32_t now) {
   }
 
   // Diody: zielona = polecenia docierają (miga przy zabezpieczeniu), czerwona = błąd wyjścia / zasilania.
+  if (gates.active()) sendSpreaderStatus(now);
+
   bool blink = (now / 250) & 1;
-  digitalWrite(PIN_LED_G, machine.failsafe() ? blink : HIGH);
-  digitalWrite(PIN_LED_R, (s.sectionFaults || s.faults) ? HIGH : LOW);
+  bool fs = gates.active() ? gates.failsafe() : machine.failsafe();
+  digitalWrite(PIN_LED_G, fs ? blink : HIGH);
+  digitalWrite(PIN_LED_R, (s.sectionFaults || s.faults || (gates.active() && (gates.error(0) || gates.error(1)))) ? HIGH : LOW);
 }
 
 void setup() {
@@ -266,6 +299,7 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL, 400000);
   bt.begin(SS_BT_NAME);
   hydMode = hydrLoad(hyd);
+  gatesLoad(gates);
   // nazwa BLE odróżnia płytkę hydrauliki — panel hydrauliki łączy się tylko z nią, panel oprysku nigdy
   panel.begin(hydMode ? "SmartSteer Hydraulika" : SS_BT_NAME);
   if (digitalRead(PIN_JP_CAN) == HIGH) canBegin();
@@ -286,7 +320,7 @@ void loop() {
     if (usbParser.feed(b)) handleFrame(usbParser, now);
     if (b == '\n') {
       usbLine.trim();
-      if (!hydrLine(usbLine, hyd)) net.line(usbLine);
+      if (!hydrLine(usbLine, hyd) && !gatesLine(usbLine, gates, gateVolts)) net.line(usbLine);
       usbLine = "";
     } else if (b >= 0x20 && b < 0x7F && usbLine.length() < 100) {
       usbLine += (char)b;
@@ -328,7 +362,11 @@ void loop() {
         panel.relay.display(disp, 12);
       }
     } else {
-  writeOutputs(machine.tick(now));
+      machine.tick(now);
+      Drive d[BRIDGES];
+      for (int b = 0; b < BRIDGES; b++) d[b] = machine.drive(b);
+      gates.tick(now, d);  // rozsiewacz: mostki zasuw zamiast sekcji (tylko gdy przychodzi PGN 164)
+      writeOutputs(fullBits(d));
     }
     digitalWrite(PIN_LAMP, !hydMode && machine.lights() ? HIGH : LOW);
     motorStep(now);

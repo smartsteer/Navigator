@@ -46,6 +46,9 @@ bool Most::fromCan(uint32_t id, const uint8_t* d, uint8_t len, uint32_t nowMs) {
     memcpy(st_ + 16, d, 4);
   } else if (id == MOST_CAN_EXTRA && len >= 4) {
     memcpy(st_ + 20, d, 4);
+  } else if (id == MOST_CAN_SPREADER_STATUS && len >= 4) {
+    memcpy(spr_, d, 4);
+    sprSeen_ = true;
   } else if (id == MOST_CAN_PANEL_REPORT && len >= 8) {
     memcpy(panel_, d, 8);
     panelSeen_ = true;
@@ -73,6 +76,32 @@ size_t Most::statusFrame(uint32_t nowMs, uint8_t out[MOST_FRAME]) {
   for (int i = 2; i < MOST_FRAME - 1; i++) sum += out[i];
   out[MOST_FRAME - 1] = (uint8_t)sum;
   return MOST_FRAME;
+}
+
+bool Most::spreaderFromNavigator(const uint8_t* d, size_t n, uint32_t nowMs, CanFrame& out) {
+  if (n < 4) return false;
+  navSeen_ = true;  // w trybie rozsiewacza Navigator nie wysyła PGN 160 — stan i tak ma iść
+  lastNavMs_ = nowMs;
+  out.id = MOST_CAN_SPREADER_CMD;
+  out.len = 6;
+  memset(out.data, 0, 8);
+  memcpy(out.data, d, n < 6 ? n : 6);
+  return true;
+}
+
+size_t Most::spreaderFrame(uint32_t nowMs, uint8_t out[MOST_SPREADER_FRAME]) {
+  if (!sprSeen_ || !navSeen_ || nowMs - lastNavMs_ > MOST_NAV_MS) return 0;
+  out[0] = 0x80;
+  out[1] = 0x81;
+  out[2] = MOST_SOURCE;
+  out[3] = MOST_PGN_SPREADER_STATUS;
+  out[4] = 4;
+  memcpy(out + 5, spr_, 4);
+  if (!linkOk(nowMs)) out[6] &= (uint8_t)~1u;  // Maszyna milczy — bez łączności
+  uint32_t sum = 0;
+  for (int i = 2; i < MOST_SPREADER_FRAME - 1; i++) sum += out[i];
+  out[MOST_SPREADER_FRAME - 1] = (uint8_t)sum;
+  return MOST_SPREADER_FRAME;
 }
 
 int Most::panelDisplay(const uint8_t* d, size_t n, CanFrame out[2]) {

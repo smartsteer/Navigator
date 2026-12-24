@@ -1,10 +1,13 @@
 // Testy logiki firmware płytki Maszyna na komputerze (bez ESP32):
 //   g++ -std=c++17 -Wall -Wextra -I ../src ../src/*.cpp test_main.cpp -o t && ./t
 // Wektory ramek wspólne z Navigatorem: composeApp/src/commonTest/.../sprayer/SprayerFirmwareVectorTest.kt
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "aog.h"
+#include "gates.h"
 #include "hydraulics.h"
 #include "rc.h"
 #include "machine.h"
@@ -623,7 +626,180 @@ static void testRateControl() {
   CHECK(rc.report32403(mac, o) == 29 && o[0] == 147 && o[25] == 4 && o[19] == 1 && o[28] == sum8(o, 28));
 }
 
+
+// ---------------------------------------------------------------- zasuwy rozsiewacza (20c)
+static void gateCmd(Gates& g, uint8_t ctr, float l, float r, uint32_t now) {
+  uint8_t d[6] = {ctr, (uint8_t)((l > 0 ? 1 : 0) | (r > 0 ? 2 : 0)), (uint8_t)(l * 2), (uint8_t)(r * 2), 0, 0};
+  g.command(d, 6, now);
+}
+
+// Prosty siłownik: położenie z mostka (A = otwiera, B = zamyka), krańcówki na 0 i 100 % (prąd znika).
+struct ActSim {
+  float pos = 37.f;  // nieznane dla płytki
+  uint32_t strokeMs = 4000;
+  bool stuck = false;
+  void step(Drive d, uint32_t dt) {
+    if (stuck) return;
+    if (d == Drive::A_HIGH) pos += 100.f * dt / strokeMs;
+    if (d == Drive::B_HIGH) pos -= 100.f * dt / strokeMs;
+    if (pos < 0) pos = 0;
+    if (pos > 100) pos = 100;
+  }
+  uint16_t mA(Drive d) const {
+    if (d == Drive::A_HIGH) return pos >= 100 ? 0 : 900;
+    if (d == Drive::B_HIGH) return pos <= 0 ? 0 : 900;
+    return 0;
+  }
+};
+
+// Symulacja: polecenia co 100 ms (jeśli cmd), tick co 10 ms. Zwraca czas końcowy.
+static uint32_t gateRun(Gates& g, ActSim a[2], uint32_t t0, uint32_t ms, bool cmd, float l, float r, bool current,
+                        bool sensor = false) {
+  uint32_t t = t0;
+  for (; t < t0 + ms; t += 10) {
+    if (cmd && t % 100 == 0) gateCmd(g, (uint8_t)(t / 100), l, r, t);
+    Drive d[BRIDGES] = {};
+    g.tick(t, d);
+    for (int k = 0; k < 2; k++) {
+      Drive dk = g.owns() ? d[g.cfg[k].bridge] : Drive::OFF;
+      a[k].step(dk, 10);
+      if (current && t % 40 == 0) g.current(g.cfg[k].bridge, a[k].mA(dk), t);
+      if (sensor) g.sensorVolts(k, 0.5f + a[k].pos * 0.04f, t);
+    }
+  }
+  return t;
+}
+
+static void testGates() {
+  // dekodowanie PGN 164: flagi, ograniczenie do 100 %
+  uint8_t ctr;
+  float l, r;
+  uint8_t d1[4] = {7, 1, 250, 100};
+  CHECK(decodeSpreaderCommand(d1, 4, ctr, l, r) && ctr == 7 && l == 100.f && r == 0.f);
+  CHECK(!decodeSpreaderCommand(d1, 3, ctr, l, r));
+
+  // bez PGN 164 zasuwy nie ruszają mostków
+  {
+    Gates g;
+    Drive d[BRIDGES] = {};
+    d[g.cfg[0].bridge] = Drive::SIG_LOW;
+    g.tick(0, d);
+    g.tick(10, d);
+    CHECK(!g.owns() && d[g.cfg[0].bridge] == Drive::SIG_LOW);
+    CHECK(g.cfg[0].bridge == S(1) && g.cfg[1].bridge == S(2));
+  }
+
+  // bez czujnika: bazowanie (zamknięcie do oporu), potem lewa na 50 % z czasu, prawa zamknięta
+  {
+    Gates g;
+    g.cfg[0].strokeMs = g.cfg[1].strokeMs = 4000;
+    ActSim a[2];
+    a[1].pos = 80;
+    uint32_t t = gateRun(g, a, 0, 3000, true, 50, 0, false);
+    CHECK(!g.homed(0));  // jeszcze się zamyka
+    CHECK(g.direction(0) < 0);
+    t = gateRun(g, a, t, 2500, true, 50, 0, false);  // 4000 skok + 1000 zapas
+    CHECK(g.homed(0) && g.homed(1));
+    CHECK(a[1].pos == 0);
+    t = gateRun(g, a, t, 3000, true, 50, 0, false);
+    CHECK(fabsf(a[0].pos - 50.f) < 2.f);
+    CHECK(fabsf(g.position(0) - 50.f) < 2.f);
+    CHECK(g.direction(0) == 0 && g.direction(1) == 0);
+    CHECK(a[1].pos == 0);
+    // mała zmiana (< 1 %) nie rusza siłownika
+    t = gateRun(g, a, t, 500, true, 50.5f, 0, false);
+    CHECK(g.direction(0) == 0);
+    // status: łączność, bez błędów, położenie 0xFF (brak czujnika)
+    uint8_t f[SPREADER_STATUS_FRAME];
+    CHECK(g.statusFrame(f) == 10 && f[3] == 0xA5 && f[4] == 4);
+    CHECK(f[6] == 1 && f[7] == 0xFF && f[8] == 0xFF);
+    uint32_t sum = 0;
+    for (int i = 2; i < 9; i++) sum += f[i];
+    CHECK(f[9] == (uint8_t)sum);
+    // brak poleceń 0,5 s → zamykanie, flaga zabezpieczenia
+    t = gateRun(g, a, t, 700, false, 0, 0, false);
+    CHECK(g.failsafe() && g.direction(0) < 0);
+    uint8_t st[4];
+    g.statusData(st);
+    CHECK((st[1] & 8) && !(st[1] & 1));
+    t = gateRun(g, a, t, 4000, false, 0, 0, false);
+    CHECK(a[0].pos == 0 && g.position(0) == 0 && g.direction(0) == 0);
+    // powrót do opryskiwacza (PGN 160): zasuwy zamknięte → mostki oddane
+    gateRun(g, a, t, 300, true, 40, 0, false);
+    t += 300;
+    g.release(t);
+    t = gateRun(g, a, t, 4000, false, 0, 0, false);
+    CHECK(!g.owns() && a[0].pos == 0);
+  }
+
+  // płytka Lite: krańcówka (zanik prądu) kończy bazowanie przed zapasem czasu
+  {
+    Gates g;
+    g.cfg[0].strokeMs = g.cfg[1].strokeMs = 4000;
+    ActSim a[2];
+    a[0].pos = 20;
+    a[1].pos = 0;  // już zamknięta — prądu nie ma od początku
+    uint32_t t = gateRun(g, a, 0, 1500, true, 0, 0, true);
+    CHECK(g.homed(0) && g.homed(1) && g.direction(0) == 0);
+    CHECK(a[0].pos == 0 && g.position(0) == 0);
+    // otwarcie do 100 %: koniec po krańcówce, położenie = 100
+    t = gateRun(g, a, t, 5000, true, 100, 0, true);
+    CHECK(a[0].pos == 100 && g.position(0) == 100 && g.direction(0) == 0);
+    // przerwa w obwodzie: ruch z połowy skoku bez prądu → błąd lewej
+    t = gateRun(g, a, t, 2500, true, 50, 0, true);
+    CHECK(fabsf(a[0].pos - 50.f) < 2.f);
+    a[0].stuck = true;  // brak prądu (mA liczy się z położenia — symulujemy przez zerowy prąd niżej)
+    for (uint32_t k = 0; k < 1000; k += 10) {
+      if (k % 100 == 0) gateCmd(g, 1, 20, 0, t + k);
+      Drive d[BRIDGES] = {};
+      g.tick(t + k, d);
+      if (k % 40 == 0) g.current(g.cfg[0].bridge, 0, t + k);
+    }
+    CHECK(g.error(0) && !g.error(1) && g.direction(0) == 0);
+  }
+
+  // z czujnikiem położenia: dojazd do 30 %, położenie w PGN 165; blokada → błąd
+  {
+    Gates g;
+    g.cfg[0].sensor = g.cfg[1].sensor = true;
+    ActSim a[2];
+    a[0].pos = 70;
+    a[1].pos = 10;
+    uint32_t t = gateRun(g, a, 0, 4000, true, 30, 75, false, true);
+    CHECK(fabsf(a[0].pos - 30.f) < 1.5f && fabsf(a[1].pos - 75.f) < 1.5f);
+    uint8_t st[4];
+    g.statusData(st);
+    CHECK(st[1] == 1 && abs(st[2] - 60) <= 3 && abs(st[3] - 150) <= 3);
+    a[0].stuck = true;
+    t = gateRun(g, a, t, 2500, true, 60, 75, false, true);
+    CHECK(g.error(0) && g.direction(0) == 0);
+    // nowe polecenie kasuje błąd ruchu
+    a[0].stuck = false;
+    t = gateRun(g, a, t, 3000, true, 10, 75, false, true);
+    CHECK(!g.error(0) && fabsf(a[0].pos - 10.f) < 1.5f);
+    // przerwany przewód czujnika (napięcie poza zakresem) → błąd w statusie, położenie 0xFF
+    g.sensorVolts(0, 4.9f + 0.3f, t);
+    g.statusData(st);
+    CHECK((st[1] & 2) && st[2] == 0xFF);
+  }
+
+  // wektor wspólny z Navigatorem (SpreaderTest.firmwareStatusVector): licznik 9, lewa 30 % z czujnika, prawa bez
+  {
+    Gates g;
+    g.cfg[0].sensor = true;
+    gateCmd(g, 9, 30, 0, 0);
+    g.sensorVolts(0, 0.5f + 30 * 0.04f, 0);
+    Drive d[BRIDGES] = {};
+    g.tick(0, d);
+    uint8_t f[SPREADER_STATUS_FRAME];
+    g.statusFrame(f);
+    const uint8_t want[10] = {0x80, 0x81, 0x7E, 0xA5, 4, 9, 1, 60, 0xFF, 0x6C};
+    CHECK(memcmp(f, want, 10) == 0);
+  }
+}
+
 int main() {
+  testGates();
   testProtocol();
   testRateControl();
   testHydraulics();

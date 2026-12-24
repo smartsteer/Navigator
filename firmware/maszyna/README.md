@@ -71,6 +71,15 @@ impulsy silnika zaworu regulacyjnego (|PWM|/255 × 100 ms co 100 ms). Pierwszeń
 Bez ramki 32500 przez 4 s RC przestaje sterować (jak w module RC), a po kolejnych 0,5 s działa zwykłe zabezpieczenie.
 Logika w `rc.cpp` (testy). Pochodzenie: AOG_RC © SK21 i współtwórcy, GPLv3 (Receive/Send/PID/Rate.ino).
 
+## Zasuwy rozsiewacza (20c)
+
+Obie płytki: **PGN 164** (USB / Bluetooth, z płytki Ster CAN 0x303) → siłowniki zasuw na mostkach sekcji 1 (lewa)
+i 2 (prawa), **PGN 165** co 100 ms (CAN 0x382). Brak PGN 164 przez 0,5 s → obie zamykane. Położenie z czasu pracy
+(bazowanie do oporu po starcie, dojazd z zapasem na końcach; Lite: koniec ruchu po prądzie) albo z potencjometru lewej
+na wejściu ciśnienia. Polecenia USB: `ZASUWY`, `ZASUWY MOSTKI l p`, `ZASUWY SKOK ms`, `ZASUWY CZUJNIK 0|1`,
+`ZASUWY KAL 0` / `ZASUWY KAL 100`. Logika w `gates.cpp` (testy), ustawienia w `gates_cfg.h`, opis w docs/MASZYNA.md.
+Mostki są 2 A — siłownik zasuwy o większym prądzie (pod obciążeniem) wymaga przekaźnika albo mostka silnika 15 A.
+
 ## Budowa i wgrywanie
 
 ```

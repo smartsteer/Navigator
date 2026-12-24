@@ -42,6 +42,13 @@ void ssMostPanel(const uint8_t* d, uint8_t n)
     for (int i = 0; i < k; i++) ssCanSend(f[i]);
 }
 
+// Wywoływane z ReceiveUdp() dla PGN 164 (zasuwy rozsiewacza) → CAN 0x303.
+void ssMostRozsiewacz(const uint8_t* d, uint8_t n)
+{
+    ss::CanFrame f;
+    if (ssMost.spreaderFromNavigator(d, n, millis(), f)) ssCanSend(f);
+}
+
 void ssMostLoop()
 {
     CAN_message_t m;
@@ -58,5 +65,8 @@ void ssMostLoop()
         uint8_t pf[ss::MOST_PANEL_FRAME];
         size_t pn = ssMost.panelFrame(millis(), pf);
         if (pn) SendUdp(pf, (uint8_t)pn, Eth_ipDestination, portDestination);
+        uint8_t sf[ss::MOST_SPREADER_FRAME];
+        size_t sn = ssMost.spreaderFrame(millis(), sf);
+        if (sn) SendUdp(sf, (uint8_t)sn, Eth_ipDestination, portDestination);
     }
 }

@@ -130,7 +130,7 @@ CAN (przez płytkę Ster): **0x385** Maszyna → Ster = dane PGN 162; **0x386 / 
 - Każde wyjście z diagnostyką przerwy i zwarcia → alarm w Navigatorze (pełna płytka: nFAULT DRV8962; Lite: pomiar prądu każdego mostka).
 - Płytka Lite kończy ruch 2‑pin / silniczka po prądzie: krańcówka rozłączyła (był prąd, potem < 50 mA przez 100 ms) albo silniczek zablokowany na końcu (≥ 1,7 A przez 300 ms → hamowanie 100 ms i wyłączenie); zawsze najpóźniej po czasie z bajtu 5.
 
-## Rozsiewacz — zasuwy (etap 20, Navigator; firmware płytki — później)
+## Rozsiewacz — zasuwy (etap 20: Navigator 20a/20b, firmware płytki 20c)
 
 ### PGN 164 (0xA4) — polecenie zasuw, Navigator → płytka, co 100 ms (6 bajtów)
 
@@ -152,3 +152,18 @@ Brak ramki przez 0,5 s → płytka zamyka obie zasuwy. CAN przez płytkę Ster: 
 | 2 / 3 | położenie lewej / prawej ×0,5 % (0xFF = brak czujnika położenia) |
 
 CAN przez płytkę Ster: 0x382. Kodowanie / dekodowanie: `core/spreader/Spreader.kt`.
+
+### Płytka Maszyna (pełna i Lite) — siłowniki zasuw (20c)
+
+- Siłownik (silnik DC 12 V, np. liniowy z krańcówkami) na mostku: **lewa = wyjście sekcji 1, prawa = wyjście sekcji 2**
+  (kostka A), A = otwieraj, B = zamykaj, po zatrzymaniu hamowanie 150 ms. Zmiana mostków: `ZASUWY MOSTKI l p` przez USB.
+- Mostki zasuw są zajęte, dopóki przychodzi PGN 164; po PGN 160 (z powrotem opryskiwacz) zasuwy się zamykają
+  i dopiero potem wyjścia wracają do sekcji.
+- **Bez czujnika położenia** (domyślnie): położenie liczone z czasu pracy (`ZASUWY SKOK ms` = pełny skok, domyślnie 8 s).
+  Po starcie najpierw zamknięcie do oporu (bazowanie), przy 0 % i 100 % dojazd z zapasem (20 % skoku, min. 1 s) — siłownik
+  staje na krańcówce i położenie się zeruje. Płytka Lite kończy ruch wcześniej po prądzie (krańcówka rozłączyła / blokada)
+  i zgłasza przerwę (ruch z połowy skoku bez prądu) oraz blokadę w połowie skoku. W PGN 165 położenie = 0xFF.
+- **Z czujnikiem** (potencjometr lewej zasuwy na wejściu czujnika ciśnienia — w rozsiewaczu wolne; prawa nie ma wolnego
+  wejścia w tej wersji płytek): `ZASUWY CZUJNIK 1`, kalibracja `ZASUWY KAL 0` (zamknięta) i `ZASUWY KAL 100` (otwarta);
+  dojazd do ±1 %, brak ruchu czujnika przez 1,5 s = błąd, napięcie poza zakresem = błąd czujnika.
+- Błąd zasuwy (bit1/bit2 PGN 165) kasuje się nowym poleceniem innego otwarcia. Pełna płytka: także nFAULT mostka.

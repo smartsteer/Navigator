@@ -13,7 +13,27 @@ static uint8_t crc(const uint8_t* f, size_t total) {
   return (uint8_t)s;
 }
 
+static void testSpreader() {
+  // rozsiewacz (20c): Navigator wysyła tylko PGN 164 → CAN 0x303; stan z CAN 0x382 → PGN 165
+  Most m;
+  uint8_t out[10];
+  CanFrame f;
+  const uint8_t cmd[6] = {9, 0x03, 100, 60, 0, 0};
+  assert(!m.spreaderFromNavigator(cmd, 3, 0, f));
+  assert(m.spreaderFromNavigator(cmd, 6, 100, f));
+  assert(f.id == 0x303 && f.len == 6 && memcmp(f.data, cmd, 6) == 0);
+  assert(m.spreaderFrame(150, out) == 0);  // Maszyna jeszcze nie odpowiedziała
+  const uint8_t st[4] = {9, 0x01, 0xFF, 0xFF};
+  assert(m.fromCan(0x382, st, 4, 200));
+  assert(m.spreaderFrame(250, out) == 10);
+  assert(out[3] == 0xA5 && out[4] == 4 && out[5] == 9 && out[6] == 1 && out[7] == 0xFF);
+  assert(out[9] == crc(out, 10));
+  assert(m.spreaderFrame(900, out) == 10 && out[6] == 0);  // Maszyna milczy > 0,5 s → bez łączności
+  assert(m.spreaderFrame(2500, out) == 0);                 // Navigator milczy > 2 s
+}
+
 int main() {
+  testSpreader();
   Most m;
   uint8_t out[30];
   // bez poleceń z Navigatora nic nie wysyłamy
