@@ -243,3 +243,9 @@ dalej: Freerouting całej płytki od zera z nowymi regułami (w poprzednich prze
 Wynik: **15 niepołączonych (było 23), 0 naruszeń odstępów**, 8 × `hole_clearance` (jak dotąd, do przejrzenia).
 Zostały: CAN2_TX, ENET_RX1, JTAG_TRST, MOT_PWM_PIN2, PRESSURE_A10, RTC_XTALI, SDA, V3V3_STER ×2, VDD_SNVS_CAP oraz silnik
 (MOT_BOCZNIK, SILNIK_RIGHT — wylewkami `strefy_mocy.py`). Podgląd: `../plytka_sciezki.png`. Nie zamawiać.
+
+Druga runda (2026-12-29): Freerouting 1.9 na istniejących ścieżkach (`-mp 12`, 6 min, GND zablokowane na czas importu)
+→ 14; `dotrasuj.py` bez `--napraw`, `--siatka 0.02 --margines 20` → **12 niepołączonych, 0 naruszeń odstępów**
+(8 × `hole_clearance`). `--napraw` w tej fazie pogarsza (14 → 15). Trzecia runda Freeroutingu staje przy wczytywaniu DSN
+(„normalization of net N$34 failed”). Zostały: CAN2_TX, ENET_RX1, JTAG_TRST, RTC_XTALI, SDA, V3V3_STER, VDD_SNVS_CAP
+(okolice lewej strony BGA, x 44–48 mm, y 20–30 mm) oraz silnik MOT_BOCZNIK, SILNIK_RIGHT (wylewki).
