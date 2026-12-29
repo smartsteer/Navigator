@@ -226,3 +226,20 @@ N$37/N$38/N$42 (LED), NVCC_PLL, RADIO_DO_SERIAL3_RX, RTC_XTALI, SCL, SERIAL3_TX_
 V3V3_STER, silnik (MOT_CPH, SILNIK_RIGHT, V12_SILNIK — wylewkami `strefy_mocy.py`). Router przyrostowy jest nasycony (22–23);
 dalej: Freerouting całej płytki od zera z nowymi regułami (w poprzednich przebiegach przy 0,127 mm dał najlepszy wynik).
 **Pary różnicowe (USB1, Ethernet) przejrzeć po dokończeniu.** Nie zamawiać.
+
+## 15c2b — Freerouting całej płytki od zera (2026-12-29, zgoda właściciela na Freerouting)
+
+- Usunięte wszystkie niezablokowane ścieżki sygnałowe; zostały wyprowadzenie BGA (zablokowane) oraz ścieżki i przelotki
+  GND / V3V3_STER (zablokowane na czas importu). `dsn_ster.py` → Freerouting 1.9 `-mp 10 -mt 0` (14 min na 2 rdzeniach)
+  → `ses2pcb.py` → odblokowanie GND/3,3 V → `dotrasuj.py --napraw --chron GND,V3V3_STER --bez-plaszczyzny V3V3_STER
+  --wewn In2.Cu --plaszczyzny In1.Cu --siatka 0.025 --mala-przelotka 0.35/0.15 --min-szer 0.1` (`CLR_MIN=0.1`)
+  → `sprzatnij.py` → druga runda `dotrasuj.py` bez `--napraw`.
+- **Zmiany reguł w `ster.kicad_pro`** (źródło aktualnych reguł; `netclass.py` ma jeszcze stare wartości z 15c2a):
+  klasa **Zasilanie odstęp 0,127 → 0,1 mm** (Freerouting widzi masę „bez sieci” z odstępem klasy Default 0,1 —
+  przy 0,127 import dawał 158 kolizji, a `--napraw` zrywał połowę płytki: 82 braki); **przelotka Default 0,3 → 0,35 mm**
+  (otwór 0,15 bez zmian, pierścień 0,1 mm) — przy 0,3 odstęp otwór–ścieżka wychodził 0,175 mm < 0,2 (ok. 400 naruszeń
+  `hole_clearance`), przy 0,35 zostało 18 → po naprawie 8.
+
+Wynik: **15 niepołączonych (było 23), 0 naruszeń odstępów**, 8 × `hole_clearance` (jak dotąd, do przejrzenia).
+Zostały: CAN2_TX, ENET_RX1, JTAG_TRST, MOT_PWM_PIN2, PRESSURE_A10, RTC_XTALI, SDA, V3V3_STER ×2, VDD_SNVS_CAP oraz silnik
+(MOT_BOCZNIK, SILNIK_RIGHT — wylewkami `strefy_mocy.py`). Podgląd: `../plytka_sciezki.png`. Nie zamawiać.
