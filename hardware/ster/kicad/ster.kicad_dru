@@ -1,0 +1,6 @@
+(version 1)
+# Gniazda USB-C (J2 GPS, J5 tablet): odstęp NPTH kołków ustalających od padów A1/A12/B1/B12 to 0,194 mm
+# i wynika z obudowy biblioteki KiCad (typowa, montowana u JLCPCB) — wyjątek tylko dla tych dwóch elementów.
+(rule "USB-C kolki NPTH"
+  (constraint hole_clearance (min 0.15mm))
+  (condition "A.Parent == 'J2' || A.Parent == 'J5'"))

@@ -249,3 +249,19 @@ Druga runda (2026-12-29): Freerouting 1.9 na istniejących ścieżkach (`-mp 12`
 (8 × `hole_clearance`). `--napraw` w tej fazie pogarsza (14 → 15). Trzecia runda Freeroutingu staje przy wczytywaniu DSN
 („normalization of net N$34 failed”). Zostały: CAN2_TX, ENET_RX1, JTAG_TRST, RTC_XTALI, SDA, V3V3_STER, VDD_SNVS_CAP
 (okolice lewej strony BGA, x 44–48 mm, y 20–30 mm) oraz silnik MOT_BOCZNIK, SILNIK_RIGHT (wylewki).
+
+## 15c2b — przebieg 2026-12-31: router nasycony, reszta do KiCad
+
+- **Naprawa DSN:** sieć N$34 (R59.2) miała zdublowany odcinek F.Cu w przeciwnym kierunku + odcinek 0,0002 mm — przez to
+  Freerouting stawał przy wczytywaniu („normalization of net N$34 failed”). Usunięte; DSN wczytuje się poprawnie.
+- **`ster.kicad_dru`:** wyjątek `hole_clearance` 0,15 mm tylko dla gniazd USB‑C J2/J5 (kołki NPTH od padów A1/A12/B1/B12
+  0,194 mm — z obudowy biblioteki KiCad). DRC: **0 naruszeń miedzi**, zostały tylko sitodruk i `lib_footprint_issues`.
+- Próby bez poprawy (płytka zostawiona jak po 2026-12-29 + powyższe): Freerouting 1.9 na istniejących ścieżkach
+  (`-mp 20`, 9 min) → 12; `dotrasuj.py` `--siatka 0.02 --margines 25` → 12; automatyczne „wyrwij i poprowadź od nowa”
+  (`--wokol` na końcach każdej z 12 sieci, 36 prób) — każda próba 12–21, czyli gorzej albo bez zmian.
+- **Zostało 12 połączeń — do ręcznego dokończenia w KiCad** (współrzędne końców w mm):
+  CAN2_TX (46,8; 29,6)→U20.1, ENET_RX1 (48,0; 22,8)→(61,8; 26,4), JTAG_TDI U5.F14→U7.7, JTAG_TRST (46,4; 25,2)→(52,8; 20,4),
+  RTC_XTALI (45,2; 30,4)→C40.1, SDA (46,8; 28,0)→(35,4; 11,5), SERIAL5_RX U5.J13→JP16.2, V3V3_STER (46,0; 24,8)↔(46,0; 27,2),
+  VDD_SNVS_CAP (46,0; 29,6)→C31.1 — wnętrze BGA, lewa/środkowa część; **MOT_BOCZNIK U12.21 i SILNIK_RIGHT U12.23** (górny rząd
+  DRV8701E zasłonięty przez SILNIK_LEFT na B.Cu i N$16 na In2); **V12 → JP15.1** (pad odcięty przez V12_FILTR 1,2 mm na B.Cu
+  i VIN_12V na In2 — najprościej przesunąć JP15 albo poprowadzić V12 do JP15.1 od strony Q1).

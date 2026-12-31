@@ -255,3 +255,5 @@ Do dostarczenia przez właściciela (przed etapem 15/17): dokumentacja TM171 (st
   Przy montażu: kierunek (OTWÓRZ na wyjściu A), czy po odłączeniu tabletu siłownik staje i zasuwa się zamyka.
 - 2026-12-29 — 15c2b, zgoda właściciela na Freerouting: płytka Ster trasowana od zera (Freerouting 1.9 + `dotrasuj.py`) → **12 niepołączonych (było 23), 0 naruszeń odstępów** (dwie rundy); reguły: odstęp masy/zasilania 0,1 mm, przelotka 0,35/0,15 mm (odstęp otwór–miedź 0,2 mm). Zostało ~10 sygnałów przy BGA/DP83825I i wylewki silnika — opis w hardware/ster/kicad/README.md.
   Nic do sprawdzania w polu; płytek nie zamawiać.
+- 2026-12-31 — 15c2b: naprawiony zdublowany odcinek N$34 (Freerouting znów wczytuje DSN), wyjątek DRC dla kołków USB‑C (`ster.kicad_dru`) → 0 naruszeń miedzi. Freerouting na istniejących ścieżkach, `dotrasuj.py` i 36 prób „wyrwij i poprowadź” nic nie dały — **12 niepołączonych** (lista w hardware/ster/kicad/README.md) trzeba dokończyć ręcznie w KiCad albo przesunąć części (JP15, okolice U12). Etap nieodhaczony.
+  Nic do sprawdzania w polu; płytek nie zamawiać.
