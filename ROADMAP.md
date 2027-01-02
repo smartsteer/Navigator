@@ -257,3 +257,5 @@ Do dostarczenia przez właściciela (przed etapem 15/17): dokumentacja TM171 (st
   Nic do sprawdzania w polu; płytek nie zamawiać.
 - 2026-12-31 — 15c2b: naprawiony zdublowany odcinek N$34 (Freerouting znów wczytuje DSN), wyjątek DRC dla kołków USB‑C (`ster.kicad_dru`) → 0 naruszeń miedzi. Freerouting na istniejących ścieżkach, `dotrasuj.py` i 36 prób „wyrwij i poprowadź” nic nie dały — **12 niepołączonych** (lista w hardware/ster/kicad/README.md) trzeba dokończyć ręcznie w KiCad albo przesunąć części (JP15, okolice U12). Etap nieodhaczony.
   Nic do sprawdzania w polu; płytek nie zamawiać.
+- 2027-01-02 — 15c2b (etap nieodhaczony): płytka Ster **12 → 10 niepołączonych, 0 naruszeń miedzi** — JP15 obrócona (V12 dochodzi od U1), wyprowadzenie SP (MOT_BOCZNIK) z DRV8701E przez In2, reguła DRC 0,1 mm dla cienkich odprowadzeń pomiarowych silnika (`ster.kicad_dru`). Zostało 9 połączeń przy BGA/DP83825I i SILNIK_RIGHT (SH2) — do KiCad, opis w hardware/ster/kicad/README.md.
+  Nic do sprawdzania w polu; płytek nie zamawiać.

@@ -265,3 +265,20 @@ Druga runda (2026-12-29): Freerouting 1.9 na istniejących ścieżkach (`-mp 12`
   VDD_SNVS_CAP (46,0; 29,6)→C31.1 — wnętrze BGA, lewa/środkowa część; **MOT_BOCZNIK U12.21 i SILNIK_RIGHT U12.23** (górny rząd
   DRV8701E zasłonięty przez SILNIK_LEFT na B.Cu i N$16 na In2); **V12 → JP15.1** (pad odcięty przez V12_FILTR 1,2 mm na B.Cu
   i VIN_12V na In2 — najprościej przesunąć JP15 albo poprowadzić V12 do JP15.1 od strony Q1).
+
+## 15c2b — przebieg 2027-01-02: 12 → 10 niepołączonych (poprawki ręczne skryptem)
+
+- **V12 → JP15.1:** JP15 (zworka „IMU 12 V”) obrócona o 180° — pad V12 od strony U1, N$27 na dole (ścieżka N$27
+  przełożona do nowego padu). V12: krótka ścieżka 0,4 mm z padu do przelotki 0,45/0,2 (78,0; 44,8) i B.Cu do istniejącej
+  przelotki V12 (80,26; 42,73).
+- **MOT_BOCZNIK (SP, U12.21):** SILNIK_LEFT na B.Cu nad U12 poprowadzone prosto do x 67,2 (zamiast skosu nad pinami 19–21);
+  przelotka 0,35/0,15 nad pinem 21 → In2 równolegle do N$16 → przelotka (63,85; 46,0) → B.Cu do grubej ścieżki bocznika.
+- **`ster.kicad_dru`:** reguła „DRV8701E odprowadzenia pomiarowe” — dla cienkich (≤ 0,2 mm) ścieżek i małych przelotek
+  (≤ 0,35 mm) sieci MOT_BOCZNIK / SILNIK_LEFT / SILNIK_RIGHT odstęp 0,1 mm zamiast 0,2 mm klasy Moc (to wejścia pomiarowe
+  12 V, nie prąd silnika; grube ścieżki zachowują 0,2 mm).
+- DRC: **10 niepołączonych, 0 naruszeń miedzi**. `dotrasuj.py` (z `--najpierw MOT_BOCZNIK,SILNIK_RIGHT`) nic nie dołożył.
+- **SILNIK_RIGHT (SH2, U12.23)** — bez drogi: przelotka nad pinem 23 jest możliwa (65,2; 48,3), ale na In2 odcina ją N$15
+  i pionowe ścieżki MOT_CPH/VREF/CPL/N$14/N$32, a na B.Cu gruba ścieżka SILNIK_LEFT oddziela ją od sieci SILNIK_RIGHT
+  (przelotka 60,98; 56,31). Do KiCad: np. przełożyć N$15 na F.Cu albo poprowadzić SH2 cienko po In2 pod U12 po przesunięciu N$15.
+- Zostało (jak wcześniej, wnętrze BGA / DP83825I): CAN2_TX, ENET_RX1, JTAG_TDI, JTAG_TRST, RTC_XTALI, SDA, SERIAL5_RX,
+  V3V3_STER, VDD_SNVS_CAP + SILNIK_RIGHT. Nie zamawiać.
